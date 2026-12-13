@@ -65,13 +65,17 @@ function weather(seed, turn) {
 function surface(run) {
   const main = channels(soils[run.soil].color)
   const sub = channels(soils[run.second ?? run.soil].color)
-  const mixed = main.map((v,i) => blend(v, sub[i]))
+  const inherited=run.legacy && channels(run.legacy.color)
+  const mixed = main.map((v,i) => {
+    const base=blend(v, sub[i])
+    return inherited ? Math.round((base*3+inherited[i])/4) : base
+  })
   const tint = run.pattern ? channels(patterns[run.pattern]) : mixed
   const light = 1 + (run.dryness - 20) / 520 - (run.water - 40) / 280
   run.color = rgb(mixed.map((v,i) => blend(tint[i],v) * light))
 }
 
-export function newRun(soil, second=null, owned=[], seed=Math.floor(Math.random()*4294967296)) {
+export function newRun(soil, second=null, owned=[], seed=Math.floor(Math.random()*4294967296), legacy=null) {
   const main = soils[soil], sub = soils[second ?? soil]
   const water = blend(main.water,sub.water)
   const run = {
@@ -79,6 +83,12 @@ export function newRun(soil, second=null, owned=[], seed=Math.floor(Math.random(
     stats:main.stats.map((v,i) => blend(v, sub.stats[i])),
     water, dryness:Math.round(39 - 0.45 * water), cracks:0, weather:weather(seed,0),
     pattern:null, skills:[], history:[], event:null, seenEvents:[],
+  }
+  if(legacy){
+    run.legacy={...legacy}
+    run.stats[legacy.stat]+=legacy.bonus
+    if(legacy.skill)run.skills.push(legacy.skill)
+    else run.stats[legacy.second]+=6
   }
   surface(run)
   return run

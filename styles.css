@@ -366,3 +366,63 @@ input:not([type=range]){display:block;border:2px solid #76838f;border-radius:10p
 @media(max-width:400px){.profile{overflow:hidden;text-overflow:ellipsis}.badge{flex:none;margin-left:0;width:33px;height:33px;border:none}.profile svg{flex:none}.profile{border-radius:22px}}
 @media(max-width:365px){.homebar{left:7px;right:7px}.profile{font-size:11px}.home .money{font-size:13px;gap:4px;padding-right:6px}}
 
+/* A retired ball is still visible on its stand, including its family tree. */
+.seal{position:absolute;bottom:7px;left:5px;padding:3px 7px;color:#fff5cc;font-size:11px;border-radius:6px;background:#57311b;border:1px solid #ffdb77}
+.kinship{padding:5px 10px;color:#ffec9c;background:#253955;border-radius:8px;font-size:12px}
+.powder-link,.powder,.inherited{color:#78420b;border:2px solid #d69932;border-radius:13px;background:linear-gradient(120deg,#fff4bc,#fffaf0)}
+.powder-link{width:100%;min-height:44px;margin:12px 0 0;font-size:15px}
+.powder-link:hover{background:#ffedb1}
+.powder{padding:10px 12px;margin-top:12px}
+.powder .line{margin:0;flex-wrap:nowrap}
+.change-parent{min-width:0;gap:6px;text-align:left;overflow-wrap:anywhere}
+.change-parent .pebble{width:28px}
+.powder strong{font-size:15px}
+.powder small{display:block;color:#665032;margin-top:4px}
+.powder .options{gap:5px;margin-top:5px}
+.powder .options button{padding:5px 9px;font-size:13px;min-height:34px}
+.selection:has(.powder) .soil:disabled{display:none}
+@media(max-width:900px){
+  .selection:has(.powder-link,.powder) .stage{height:clamp(105px,17dvh,170px)}
+  .selection:has(.powder) .options button{min-height:32px}
+  .selection:has(.powder) .soil{padding-block:3px}
+  .selection:has(.powder) .powder{margin-top:8px;padding-block:5px}
+  .selection:has(.powder) .powder .line{margin:0}
+  .selection:has(.powder) .stats span{padding-block:1px}
+}
+.powder button:not(.chosen):not(.text):not(.change-parent){color:#6a4713;background:#fff;border:1px solid #ca9d5f}
+.inherited{font-size:14px;padding:8px 12px}
+.lineage{display:grid;gap:17px}
+.ancestor{position:relative;border:1.5px solid #dfca99;border-radius:14px;padding:10px;background:white;text-align:left;justify-content:flex-start;font-size:16px;gap:12px}
+.ancestor.chosen{border:2px solid #f6a20d;background:#fff3cf}
+.ancestor small{display:block;color:#7d5728}
+.ancestor span{min-width:0;overflow-wrap:anywhere}
+.ancestor>svg{margin-left:auto}
+.ancestor:not(:last-child):after{content:"";position:absolute;background:#cb9844;height:18px;width:4px;top:101%;left:26px}
+.memory{background:linear-gradient(110deg,#382339,#67445a);color:#fff8df;border-color:#432440}
+.memory:hover{background:#63415f}
+.memory small{color:#ffe9a9}
+.daily{background:linear-gradient(110deg,#ffdf60,#fff6ce);color:#492818}
+.daily small{color:#794814}
+.memory>svg:first-child,.daily>svg:first-child{margin-right:5px}
+.versus{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:7px;margin:13px 0;font-weight:900;color:#745235;font-style:italic}
+.versus div{min-width:0;overflow-wrap:anywhere;font-size:13px;background:#16527d;border-radius:10px;color:white;padding:6px;font-style:normal}
+.versus div:last-child{background:#903822}
+.versus b{display:block;color:#ffea77;font-size:17px}
+.result .highlight{font-size:14px;line-height:1.5;margin:7px 0}
+.result .reward{margin:6px 0;font-size:14px}
+.result h3{margin:5px 0}
+.result .retry{min-height:43px}
+.result img{width:80px}
+.rite{position:absolute;inset:0;background:radial-gradient(circle at center,#805531 0,#372738 41%,#0e1c30 85%);display:grid;align-items:center;text-align:center;overflow:hidden}
+.ritual-card{color:#fff6d6;text-shadow:0 2px 5px #412715;padding:22px}
+.ritual-card h2{margin:18px auto 0;overflow-wrap:anywhere;font-size:clamp(22px,5.4vw,34px)}
+.ritual-card .generation{display:inline-block;color:#ffe5a6;letter-spacing:3px;border-block:1px solid #c09956;padding:7px 18px}
+.ritual-card button{margin-top:16px;padding:12px 24px;border-radius:32px;border:1px solid #fff6;font-size:14px;color:#fff8d2}
+.turntable{margin:10px auto;width:min(90vw,49dvh,430px);aspect-ratio:1;position:relative}
+.turntable .sand,.turntable .stage{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+@media(max-width:380px){
+ .powder{padding:7px 9px}
+ .powder .options button{font-size:12px}
+ .memory small{font-size:11px}
+}
+

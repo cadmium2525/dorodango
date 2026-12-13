@@ -1,4 +1,5 @@
 import {skills,soils,evaluate} from './grow.js'
+import {heirName} from './legacy.js'
 
 export function initial(){
   return {version:1,coins:0,wins:0,losses:0,crowns:[0,0,0,0],open:0,
@@ -16,15 +17,22 @@ export function titles(s){
     ['世界の覇者',s.crowns[3]>0,'世界大会で優勝'],
     ['伝説の名人',s.shelf.some(b=>b.score>=90),'SSの泥団子を完成'],
     ['奇跡の職人',s.shelf.some(b=>b.pattern),'突然変異を発見'],
-    ['百戦錬磨',s.wins>=100,'通算100勝']
+    ['百戦錬磨',s.wins>=100,'通算100勝'],
+    ['泥の継承者',s.shelf.some(b=>b.legacy),'先代の粉を使って育成完了'],
+    ['師を超えし者',s.shelf.some(b=>b.mastered),'先代の記憶に勝利'],
+    ['代々の匠',s.shelf.some(b=>b.legacy?.generation>=3),'3代目の泥団子を完成']
   ]
 }
 export function complete(s,name){
   const r=s.run
   if(!r||r.turn!==12) return
-  const ball={...r,...evaluate(r),id:s.shelf.length+1,name:name.trim().slice(0,16)||'泥団子 '+(s.shelf.length+1),
+  const parent=r.legacy && s.shelf.find(b=>b.id===r.legacy.parentId)
+  if(r.legacy && (!parent||parent.successorId||s.series?.id===parent.id))return
+  const ball={...r,...evaluate(r),id:s.shelf.length+1,name:name.trim().slice(0,16)||heirName(s),
     created:Date.now(),wins:0,losses:0}
   delete ball.guide
+  delete ball.report
+  if(parent)parent.successorId=ball.id
   s.run=null
   s.shelf.push(ball);s.selected=ball.id;s.coins+=120
   return ball
@@ -69,13 +77,49 @@ export function record(s,player,opponent,match,cup=false){
       if(s.open===tier&&tier<3){s.open++;next=cups[s.open].name}
     }
     if(!win||champion)s.series=null
-    else s.series.round++
+    else {
+      s.series.round++
+      delete s.series.seed
+    }
+  }
+  if(!cup&&opponent.id&&player.legacy?.parentId===opponent.id){
+    stage='先代の記憶'
+    if(win&&!player.mastered){
+      player.mastered=true
+      prize+=100
+    }
   }
   s.coins+=prize
-  s.record.unshift({id:player.id,who:opponent.name,stage,win,reason,at:Date.now()})
+  s.record.unshift({id:player.id,who:opponent.name,stage,win,reason,at:Date.now(),
+    tactic:match.tactic,rivalTactic:match.rivalTactic,highlight:match.highlight})
   s.record=s.record.slice(0,100)
   return {prize,champion,next,stage}
 }
 export function strongest(s,exclude){
   return s.shelf.filter(b=>b.id!==exclude).sort((a,b)=>b.score-a.score||b.wins-a.wins)[0]
+}
+
+// 36 playtested openings. At least one unmodified preset wins and at
+// least one loses in each. The physics test re-checks this on balance edits.
+const openings=[
+  [1,3,4,5,6,7,8,9,10,11,12,13],
+  [4,5,7,8,9,10,12,14,16,26,27,28],
+  [2,3,5,6,7,8,10,11,14,15,20,21]
+]
+export function daily(date=new Date()){
+  const key=Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)
+  const index=key%3
+  const player=cpu(62,0,index,['岩鉄丸','水切り石','もち太郎'][index])
+  const opponent=cpu(61,1,(index+1)%3)
+  const shot=3*openings[index][Math.floor(key/3)%12]+index
+  return {key,player,opponent,seed:Math.imul(shot,0x9e3779b9)>>>0}
+}
+export function dailyResult(s,key,win){
+  if(!s.daily || s.daily.key<key)s.daily={key,tries:0,won:false}
+  if(s.daily.key!==key)return 0
+  s.daily.tries++
+  if(!win||s.daily.won)return 0
+  s.daily.won=true
+  s.coins+=40
+  return 40
 }

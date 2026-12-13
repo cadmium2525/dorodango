@@ -35,31 +35,68 @@ for(let t=0;t<12;t++){
  if(t<6)await shot('mini'+idx)
  const zone=page.locator('.playzone')
  const {x,y,width:w,height:h}=await zone.boundingBox()
- const rad=Math.min(w*.9,h)*.32,mid=x+w/2,cy=y+h/2
- const move=(dx,dy)=>page.mouse.move(mid+dx*rad,cy+dy*rad)
- if(idx===0||idx===3){
-  await move(1,0);await page.mouse.down()
-  for(let i=1;i<113;i++){
-   const ang=i*Math.PI/6*(idx===0&&i>49?-1:1)
-   await move(Math.cos(ang),Math.sin(ang))
-   if(i%6===0&&!(await zone.count()))break
+ const scale=Math.min(w*.9,h),mid=x+w/2,cy=y+h/2
+ const move=(dx,dy)=>page.mouse.move(mid+dx*scale,cy+dy*scale)
+ if(idx===0){
+  for(let i=0;i<9;i++){
+   const box=await zone.locator('.clod').first().boundingBox()
+   await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+   await page.mouse.down();await move(0,0);await page.mouse.up()
+  }
+ }else if(idx===1){
+  await page.mouse.click(mid,cy)
+  for(let stage=0;stage<3;stage++){
+   const order=await zone.evaluate(el=>new Promise((resolve,reject)=>{
+    const seen=[]
+    const timeout=setTimeout(()=>{observer.disconnect();reject(Error('Water sequence did not finish'))},10000)
+    const observer=new MutationObserver(()=>{
+     if(el.dataset.phase==='repeat'){clearTimeout(timeout);observer.disconnect();resolve(seen);return}
+     const id=el.querySelector('.drop.lit')?.dataset.id
+     if(id&&id!==seen.at(-1))seen.push(id)
+    })
+    observer.observe(el,{subtree:true,attributes:true,attributeFilter:['class','data-phase']})
+    const current=el.querySelector('.drop.lit')?.dataset.id
+    if(current)seen.push(current)
+   }))
+   assert.equal(order.length,3+stage)
+   for(const id of order){
+    const box=await zone.locator('.drop[data-id="'+id+'"]').boundingBox()
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
+   }
+  }
+ }else if(idx===2){
+  for(let i=0;i<3;i++){
+    await move(0,.1);await page.mouse.down()
+    const frac=await page.locator('.target').evaluate(t=>(t.offsetLeft+t.offsetWidth*.5)/t.parentNode.clientWidth)
+    await wait(Math.round(frac*(3600-i*270)))
+    await page.mouse.up()
+    await wait(880)
+  }
+ }else if(idx===3){
+  await move(.31,0);await page.mouse.down()
+  for(let i=1;i<86;i++){
+   const ang=i*Math.PI/6,r=i<26?.31:i<52?.238:.36
+   await move(Math.cos(ang)*r,Math.sin(ang)*r)
   }
   await page.mouse.up()
  }else if(idx===4){
-  await move(-.8,0);await page.mouse.down()
-  for(let i=0;i<43;i++)await move(i%2?-.8:.8,Math.sin(i*.4)*.74)
-  await page.mouse.up()
- }else{
-  for(let i=0;i<3;i++){
-    await move(0,.4)
-    if(idx===5) await page.mouse.click(mid,cy)
-    else await page.mouse.down()
-    const frac=await page.locator('.target').evaluate(t=>(t.offsetLeft+t.offsetWidth*.5)/t.parentNode.clientWidth)
-    await wait(Math.round(frac*(idx===5?4900-i*420:idx===1?4000-i*290:3600-i*270))-60)
-    if(idx===5)await page.mouse.click(mid,cy)
-    else await page.mouse.up()
-    await wait(880)
+  for(let i=0;i<7;i++){
+    if(!(await zone.locator('.stain').count()))break
+    const box=await zone.locator('.stain').first().boundingBox()
+    const swipe=dx=>page.mouse.move(box.x+box.width/2+dx*scale,box.y+box.height/2)
+    await swipe(-.105);await page.mouse.down()
+    for(let j=0;j<6;j++)await swipe(j%2?-.105:.105)
+    await page.mouse.up()
   }
+ }else{
+  await move(.29,0);await page.mouse.down()
+  for(let i=0;i<68;i++){
+   await wait(220)
+   if(!(await zone.count())||await zone.evaluate(n=>n.classList.contains('finished')))break
+   const heat=await zone.evaluate(n=>Number(n.style.getPropertyValue('--heat')))
+   await move((.54-heat)*1.7,0)
+  }
+  await page.mouse.up()
  }
  await zone.waitFor({state:'detached',timeout:27000})
 }

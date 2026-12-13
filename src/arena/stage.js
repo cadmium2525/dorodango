@@ -1,6 +1,6 @@
 import { createWorld, TILT, LIFT } from './world.js';
 import { EDGE, heightAt, ringTexture, teamColors } from './surface.js';
-import { clamp, preview, randomSeries, START } from './physics.js';
+import { clamp, randomSeries, START } from './physics.js';
 
 function fallback(g, view, balls, debris, hits) {
   const { ox, oy, scale, project } = view;
@@ -62,25 +62,70 @@ function fallback(g, view, balls, debris, hits) {
   }
 }
 
-function guide(g, view, p, aim) {
-  const points = preview(p, aim).map(point => view.project(point, 0.04));
+function guide(g, view, path, side) {
+  const points = path.map(point => view.project(point, 0.04));
   const last = points.at(-1), prev = points.at(-2);
   const size = view.scale;
   g.save();
   g.shadowColor = '#6a370b';
   g.shadowBlur = 3;
   g.shadowOffsetY = 2;
-  g.fillStyle = '#fffeda';
-  points.slice(2, -1).forEach((point, i) => {
-    g.beginPath(); g.arc(point.x, point.y, size * (0.068 + i * 0.004), 0, Math.PI * 2); g.fill();
-  });
+  const color = teamColors[side];
+  g.lineCap = 'round';
+  g.setLineDash([size * 0.14, size * 0.24]);
+  g.beginPath();
+  for (const point of points.slice(14, -3)) g.lineTo(point.x, point.y);
+  g.strokeStyle = 'white'; g.lineWidth = size * 0.17; g.stroke();
+  g.shadowColor = 'transparent';
+  g.strokeStyle = color; g.lineWidth = size * 0.1; g.stroke();
+  g.setLineDash([]);
   g.translate(last.x, last.y);
   g.scale(size, size);
   g.rotate(Math.atan2(last.y - prev.y, last.x - prev.x));
   g.beginPath();
   g.moveTo(0.35, 0); g.lineTo(-0.3, -0.35); g.lineTo(-0.18, 0); g.lineTo(-0.3, 0.35);
   g.closePath();
-  g.fillStyle = '#ffca32'; g.strokeStyle = 'white'; g.lineWidth = 0.065; g.stroke(); g.fill();
+  g.fillStyle = color; g.strokeStyle = 'white'; g.lineWidth = 0.1; g.stroke(); g.fill();
+  g.restore();
+}
+
+function star(g, view, p, t) {
+  const { x, y } = view.project(p, 0.04);
+  g.save(); g.translate(x, y);
+  const s = view.scale * (1 + Math.sin(t * 8) * 0.08);
+  g.scale(s, s);
+  const glow = g.createRadialGradient(0, 0, 0.2, 0, 0, 0.97);
+  glow.addColorStop(0, '#fff6a5'); glow.addColorStop(1, '#ffe34900');
+  g.fillStyle = glow; g.fillRect(-1, -1, 2, 2);
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    const r = i % 2 ? 0.255 : 0.53;
+    g.lineTo(r * Math.sin(a), -r * Math.cos(a));
+  }
+  g.closePath(); g.lineJoin = 'round';
+  g.strokeStyle = 'white'; g.lineWidth = 0.17; g.stroke();
+  g.strokeStyle = '#a14b00'; g.lineWidth = 0.1; g.stroke();
+  g.fillStyle = '#ffda17'; g.fill();
+  g.restore();
+}
+
+function damageNumbers(g, view, burst) {
+  const { x, y } = view.project(burst, 0.5);
+  const size = clamp(view.scale * 0.62, 15, 32);
+  const q = burst.life / 0.93;
+  g.save(); g.textAlign = 'center'; g.lineJoin = 'round';
+  g.globalAlpha = clamp((1 - q) * 3, 0, 1);
+  burst.damage.forEach((loss, i) => {
+    const special = burst.charged === 1 - i;
+    const txt = (special ? '★' : '') + '−' + loss;
+    const px = clamp(x + (i ? 1 : -1) * size * (1.8 + q), size * 1.6, view.w - size * 1.6);
+    const py = clamp(y - size * (1.4 + q * 1.4), size * 1.3, view.h - size * 0.5);
+    g.font = 'italic 900 ' + size * (special ? 1.29 : 1) + 'px Arial, sans-serif';
+    g.lineWidth = size * 0.23; g.strokeStyle = '#14233a'; g.strokeText(txt, px, py);
+    g.fillStyle = special ? '#ffdc39' : i ? '#ff9778' : '#83efff';
+    g.fillText(txt, px, py);
+  });
   g.restore();
 }
 
@@ -138,7 +183,7 @@ export function createStage(host, fighters, reduceMotion) {
   }
   function impact(event, state) {
     const { x, z } = event;
-    burst = { x, z, life: 0 };
+    burst = { ...event, life: 0 };
     for (const p of state.fighters) {
       if (p.hp <= 0) shatter(p.x, p.z, p.ball.color, 36, 1.55);
       else shatter(x, z, p.ball.color, 8);
@@ -164,7 +209,7 @@ export function createStage(host, fighters, reduceMotion) {
 
     if (burst) burst.life += dt;
     const punch = reduceMotion || !burst ? 0 : Math.max(0, 1 - burst.life / 0.76);
-    const intensity = state.result?.reason === '破壊' ? 0.78 : 0.44;
+    const intensity = state.result?.reason === '破壊' ? 0.78 : burst?.charged >= 0 ? 0.67 : 0.36;
     zoom += ((punch * intensity) - zoom) * Math.min(1, dt * 16);
     const { w, h } = view;
     const scale = Math.min(w / 11.52, h / 10.61);
@@ -175,7 +220,28 @@ export function createStage(host, fighters, reduceMotion) {
     g.clearRect(0, 0, w, h);
     if (world) world.render(view, balls, debris, state.hits);
     else fallback(g, view, balls, debris, state.hits);
-    if (aim) guide(g, view, balls[0], aim);
+    if (aim) {
+      aim.paths.forEach((path, i) => guide(g, view, path, i));
+      if (aim.clash) {
+        const contact = view.project(aim.clash, 0.04);
+        g.save(); g.translate(contact.x, contact.y);
+        g.rotate(Math.PI / 4); g.scale(view.scale, view.scale);
+        g.beginPath(); g.moveTo(-0.2, 0); g.lineTo(0.2, 0);
+        g.moveTo(0,-0.2); g.lineTo(0,0.2);
+        g.lineWidth = 0.16; g.strokeStyle = '#662900'; g.stroke();
+        g.lineWidth = 0.09; g.strokeStyle = '#fff4ac'; g.stroke();
+        g.restore();
+      }
+    }
+    if (state.star) star(g, view, state.star, reduceMotion ? 0 : state.t);
+    for (const p of balls) {
+      if (!p.charged || p.out) continue;
+      const point = view.project(p, p.r);
+      g.save(); g.translate(point.x, point.y); g.scale(view.scale, view.scale);
+      g.lineWidth = 0.10; g.shadowColor = '#ffb600'; g.shadowBlur = 12;
+      g.strokeStyle = '#ffff7d'; g.beginPath(); g.arc(0, 0, p.r + 0.11, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    }
 
     if (burst && burst.life < 0.35 && !reduceMotion) {
       const point = view.project(burst, 0.6);
@@ -193,6 +259,7 @@ export function createStage(host, fighters, reduceMotion) {
       }
       g.restore();
     }
+    if (burst && burst.life < 0.93) damageNumbers(g, view, burst);
   }
   return {
     render, impact,

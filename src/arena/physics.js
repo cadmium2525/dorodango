@@ -4,6 +4,12 @@ export const RIM = 5;
 export const STEP = 1 / 100;
 export const LIMIT = 21;
 export const START = 3.12;
+export const TACTICS = [
+  { name: '正面突破', hint: '硬度と重量を活かして横回転の相手に正面から突撃', angle: 5, power: 94, spin: 30 },
+  { name: '横回転', hint: '光沢と真球度で遅い相手を横から削る。正面に弱い', angle: 17, power: 75, spin: 86 },
+  { name: '受け流し', hint: '勢いを60％まで抑え、粘りで正面の強打を吸収', angle: 13, power: 60, spin: -22 },
+];
+export const SUPER_AT = 10;
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 let ready;
 export function prepareArena() {
@@ -42,6 +48,27 @@ export function lineup(player, opponent) {
   return [fighter(player, 0), fighter(opponent, 1)];
 }
 
+// The CPU commits to a shot before the player aims. The same numbers drive
+// both the prediction and Rapier, including after a rematch.
+export function preset(tactic, direction) {
+  const { angle, power, spin } = TACTICS[tactic];
+  return { tactic, angle: angle * direction, power, spin: spin * direction };
+}
+export function plan(seed, opponent) {
+  const rand = randomSeries(seed);
+  // Discard correlated low-index LCG draws for neighbouring match seeds.
+  rand(); rand();
+  const [hard, weight, round, shine, grit] = opponent.stats;
+  const strengths = [(hard + weight) / 2, (round + shine) / 2, grit];
+  const mode = rand() < 0.36 ? strengths.indexOf(Math.max(...strengths)) : Math.floor(rand() * 3);
+  const star = { x: (rand() < 0.5 ? -1 : 1) * (1.13 + rand() * 0.55), z: rand() * 0.54 - 0.27 };
+  const cpu = preset(mode, Math.sign(star.x) * (rand() < 0.69 ? -1 : 1));
+  cpu.angle += Math.round((rand() - 0.5) * 12);
+  cpu.power += Math.round((rand() - 0.5) * 10);
+  cpu.spin += Math.round((rand() - 0.5) * 26);
+  return { cpu, star };
+}
+
 function release(p, aim) {
   const angle = aim.angle * Math.PI / 180;
   const speed = (3.4 + aim.power * 0.025) * (0.89 + p.round * 0.002)
@@ -50,6 +77,8 @@ function release(p, aim) {
   p.vz = -Math.cos(angle) * speed;
   p.spin = aim.spin * 0.004;
   p.power = aim.power;
+  p.tactic = aim.tactic ?? 0;
+  p.charged = false;
 }
 
 // Approximate the slope of a shallow parabolic ring in the horizontal plane.
@@ -69,17 +98,66 @@ function roll(p, t, sinceImpact = 0) {
   p.vz += az * STEP;
 }
 
-export function preview(p, aim) {
+export function preview(p, aim, ticks = 60, interval = 5) {
   const copy = { ...p };
   release(copy, aim);
   const path = [];
-  for (let i = 0; i <= 60; ++i) {
-    if (i % 5 === 0) path.push({ x: copy.x, z: copy.z });
-    roll(copy, i * STEP);
+  for (let i = 0; i <= ticks; ++i) {
+    if (i % interval === 0) path.push({ x: copy.x, z: copy.z });
+    roll(copy, (i + 1) * STEP);
     copy.x += copy.vx * STEP;
     copy.z += copy.vz * STEP;
   }
   return path;
+}
+
+function reach(star, points, fighters) {
+  const d = points.map((p, i) => Math.hypot(star.x - p.x, star.z - p.z) - fighters[i].r);
+  if (Math.min(...d) > 0.21) return null;
+  return Number(d[0] > d[1]);
+}
+
+// A prediction only extends to first contact. Secondary bounces remain unknown.
+export function forecast(fighters, aim, opening) {
+  const paths = fighters.map((p, i) => preview(p, i ? opening.cpu : aim, 80, 1));
+  const [a, b] = paths;
+  const radius = fighters[0].r + fighters[1].r;
+  let first = null, clash = null, kind = 'すれ違い';
+  for (let i = 1; i < a.length; ++i) {
+    first ??= reach(opening.star, [a[i], b[i]], fighters);
+    const x = a[i].x - b[i].x, z = a[i].z - b[i].z;
+    if (Math.hypot(x, z) <= radius) {
+      const dx = (a[i].x - a[i - 1].x) - (b[i].x - b[i - 1].x);
+      const dz = (a[i].z - a[i - 1].z) - (b[i].z - b[i - 1].z);
+      const speed = -(x * dx + z * dz) / (Math.hypot(x, z) * STEP);
+      kind = speed >= 10 ? '正面衝突' : 'かすめ打ち';
+      clash = { x: (a[i].x + b[i].x) / 2, z: (a[i].z + b[i].z) / 2 };
+      a.length = b.length = i + 1;
+      break;
+    }
+  }
+  return { paths, first, kind, clash };
+}
+
+// A heavy straight rush favours high normal speed. Side spin instead
+// converts tangential contact to damage. Deflection gives up attack power
+// to cushion head-on hits when the launch speed is kept low.
+function stance(p, other, speed) {
+  const [hard, weight, round, shine, grit] = p.ball.stats;
+  const headOn = clamp((speed - 7) / 5, 0, 1);
+  if (p.tactic === 1) {
+    const cut = (1 - headOn) * Math.abs(p.spin) / 0.4;
+    const slowTarget = clamp((80 - other.power) / 20, 0, 1);
+    return { attack: 0.77 + (0.27 + (round + shine) * 0.0022 + 0.22 * slowTarget) * cut,
+      guard: 1.02 + 0.19 * headOn };
+  }
+  if (p.tactic === 2) {
+    const rush = clamp((other.power - 75) / 20, 0, 1);
+    const soften = Math.max(headOn, rush * 0.65) * clamp((100 - p.power) / 40, 0, 1);
+    return { attack: 0.93, guard: 1.06 - soften * (0.26 + grit * 0.0021) };
+  }
+  const ram = headOn * (p.power / 100);
+  return { attack: 0.89 + ram * (0.16 + (hard + weight) * 0.0011), guard: 1.12 - 0.13 * headOn };
 }
 
 function verdict(fighters, reason, hits, t) {
@@ -91,17 +169,13 @@ function verdict(fighters, reason, hits, t) {
 }
 
 export function duel(player, opponent, aim, seed) {
-  const random = randomSeries(seed);
+  const opening = plan(seed, opponent);
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   world.timestep = STEP;
   const queue = new RAPIER.EventQueue(true);
   const fighters = lineup(player, opponent);
   release(fighters[0], aim);
-  release(fighters[1], {
-    angle: (random() + random() - 1) * 23,
-    spin: random() * 152 - 76,
-    power: 55 + random() * 45,
-  });
+  release(fighters[1], opening.cpu);
   const bodies = fighters.map(p => {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(p.x, 0, p.z).enabledTranslations(true, false, true)
@@ -112,9 +186,10 @@ export function duel(player, opponent, aim, seed) {
     return body;
   });
 
-  let tick = 0;
+  let tick = 0, secondStar = false;
   let lastHit = 0;
-  const state = { fighters, t: 0, hits: 0, result: null };
+  const state = { fighters, t: 0, hits: 0, result: null, star: opening.star };
+  const best = fighters.map(() => ({ damage: 0 }));
 
   function step() {
     if (state.result) return;
@@ -141,10 +216,28 @@ export function duel(player, opponent, aim, seed) {
     });
 
     let event;
+    // Reward a first pass through the marker, then reopen the contest on
+    // the opposite side in the second half. A charge lasts for one impact.
+    if (!secondStar && t >= SUPER_AT && !fighters.some(p => p.charged)) {
+      secondStar = true;
+      state.star = { x: -opening.star.x * 0.75, z: -opening.star.z };
+      event = { type: 'appear' };
+    }
+    if (state.star) {
+      const winner = reach(state.star, fighters, fighters);
+      if (winner !== null) {
+        fighters[winner].charged = true;
+        event = { type: 'charge', index: winner };
+        state.star = null;
+      }
+    }
     if (start && t - lastHit > 0.18 && normalSpeed > 0.07) {
       lastHit = t;
       ++state.hits;
-      event = { type: 'impact', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, speed: normalSpeed };
+      const modes = fighters.map((p, i) => stance(p, fighters[1 - i], normalSpeed));
+      event = { type: 'impact', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, speed: normalSpeed,
+        charged: fighters.findIndex(p => p.charged), damage: [] };
+      const before = a.hp - b.hp;
       fighters.forEach((p, i) => {
         const other = fighters[1 - i];
         const giant = other.mass < p.mass && other.skill('ジャイアントキラー') ? 1.22 : 1;
@@ -155,16 +248,22 @@ export function duel(player, opponent, aim, seed) {
           + Math.abs(other.spin) * (glancing - 0.26) * 0.64;
         const momentum = (i ? 1 : -1) * clamp(drive * 0.14, -0.42, 0.42);
         const weakSpot = Math.sin(p.wobble + p.x * 7 - p.z * 5 + p.vx * 3 + p.vz) * 0.26;
-        const damage = (3.1 + normalSpeed * 0.67) * (0.62 + other.hard * 0.007)
+        const base = (3 + normalSpeed * 0.63) * (0.62 + other.hard * 0.007)
           * (0.78 + other.round * 0.004)
           * Math.sqrt(other.mass / p.mass) * giant / p.toughness * (1 + attack + momentum + weakSpot);
+        const damage = base * modes[1 - i].attack * modes[i].guard + (other.charged ? 8 : 0);
+        const prior = p.hp;
         p.hp -= damage;
         if (p.hp <= 0 && p.skill('不屈の泥魂') && !p.stood) {
           p.hp = 1; p.stood = true;
           event.skill = '不屈の泥魂'; event.index = i;
         }
+        const loss = event.damage[i] = Math.ceil(prior) - Math.max(0, Math.ceil(p.hp));
+        if (loss > best[1 - i].damage) best[1 - i] = { damage: loss, charged: other.charged, hit: state.hits };
         bodies[i].collider(0).setMass(p.mass * (0.62 + Math.max(0, p.hp) * 0.0038));
       });
+      for (const p of fighters) p.charged = false;
+      if (before * (a.hp - b.hp) < 0) event.lead = Number(a.hp < b.hp);
       if (a.hp <= 0 || b.hp <= 0) state.result = verdict(fighters, '破壊', state.hits, t);
     }
 
@@ -177,7 +276,9 @@ export function duel(player, opponent, aim, seed) {
           const v = (p.x * p.vx + p.z * p.vz) / d;
           p.vx -= 1.68 * v * p.x / d;
           p.vz -= 1.68 * v * p.z / d;
-          event = { type: 'save', skill: '土俵際の粘り', index: p.index };
+          if (event?.type !== 'impact') event = { type: 'save' };
+          event.skill = '土俵際の粘り';
+          event.index = p.index;
           return false;
         }
         return true;
@@ -188,6 +289,18 @@ export function duel(player, opponent, aim, seed) {
       } else if (t >= LIMIT) {
         state.result = verdict(fighters, '判定', state.hits, t);
       }
+    }
+    if (state.result) {
+      const result = state.result;
+      const winner = result.win ? 0 : 1, side = result.win ? '自分' : '相手';
+      const strike = best[winner];
+      result.tactic = TACTICS[a.tactic].name;
+      result.rivalTactic = TACTICS[b.tactic].name;
+      result.seed = seed >>> 0;
+      result.highlight = result.reason === '場外'
+        ? (state.hits ? side + 'が' + state.hits + '回目の激突で押し出した！' : '勢い余って土俵の外へ！')
+        : strike.damage ? strike.hit + '回目、' + side + 'の' + (strike.charged ? '★必殺' : '一撃') + 'で耐久を' + strike.damage + '削った！'
+        : '最後は土俵の中心までの距離で決着！';
     }
     return event;
   }

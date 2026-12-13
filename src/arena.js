@@ -1,10 +1,10 @@
 import css from './arena/arena.css';
-import { duel, lineup, LIMIT, prepareArena, STEP } from './arena/physics.js';
+import { duel, forecast, lineup, LIMIT, plan, prepareArena, preset, STEP, TACTICS } from './arena/physics.js';
 import { createStage } from './arena/stage.js';
 
 const score = side => `
   <article>
-    <div class="duelLabel"><b>${side}</b><span></span></div>
+    <div class="duelLabel"><b>${side}</b><span></span><em></em></div>
     <div class="duelLife"><strong>100</strong><div class="duelMeter"><i></i></div></div>
   </article>`;
 const slider = (title, name, min, max, value) => `
@@ -12,7 +12,11 @@ const slider = (title, name, min, max, value) => `
 
 function announce(event, state) {
   const [a, b] = state.fighters;
+  if (event.type === 'charge') return (event.index ? '相手' : '自分') + 'が★を獲得！ 次の一撃に＋8！';
+  if (event.type === 'appear') return '後半戦！ 金の星が反対側に出現！';
   if (event.skill) return (event.index === 0 ? '自分の' : '相手の') + event.skill + 'が発動！';
+  if (event.charged >= 0) return (event.charged ? '相手' : '自分') + 'の必殺！ 耐久を' + event.damage[1-event.charged] + '削った！';
+  if (event.lead != null) return event.lead ? '逆転を許した！ まだ巻き返せる！' : '反撃が決まった！ 耐久で逆転！';
   if (state.hits === 1) return event.speed >= 11 ? '真っ向勝負！　芯まで響く一撃！' : '横からかすめて、まずは一撃！';
   if (a.hp < 20 && b.hp < 20) return '両者とも限界！　次で決まるか？';
   if (a.hp < 20) return 'ひびが広がる！　持ちこたえろ！';
@@ -24,7 +28,7 @@ function announce(event, state) {
 }
 
 /** Mount one offline match. Match data is isolated from the saved balls. */
-export function mountArena(container, { player, opponent, stage, sound, onFinish }) {
+export function mountArena(container, { player, opponent, stage, sound, onFinish, seed = Math.floor(Math.random() * 4294967296) }) {
   const root = document.createElement('section');
   root.className = 'duelUI';
   root.innerHTML = `
@@ -32,7 +36,11 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
     <div class="duelScore">${score('YOU')}${score('CPU')}<span class="duelVS">VS</span></div>
     <div class="duelView" aria-label="土俵上をドラッグして角度と勢いを調整"></div>
     <div class="duelAim">
-      <div class="duelHint"><b>一投勝負</b>　土俵をなぞって狙いを決めよう</div>
+      <div class="duelRead"><span></span><b>★を取ると次の一撃 ＋8</b></div>
+      <div class="duelTactics" role="group" aria-label="戦法">
+        ${TACTICS.map(({ name }, i) => `<button type="button" data-tactic="${i}">${name}</button>`).join('')}
+      </div>
+      <div class="duelHint" role="status"></div>
       ${slider('角度', 'angle', -26, 26, 0)}
       ${slider('勢い', 'power', 40, 100, 80)}
       ${slider('回転', 'spin', -100, 100, 0)}
@@ -50,8 +58,12 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
   const board = $('.duelLine span');
   const scoreboards = [...root.querySelectorAll('.duelScore article')];
   const inputs = [...root.querySelectorAll('input')];
-  const aim = {};
-  let state = { fighters: lineup(player, opponent), hits: 0, t: 0, result: null };
+  const tactics = [...root.querySelectorAll('[data-tactic]')];
+  const aim = { tactic: 0 };
+  const opening = plan(seed, opponent);
+  let state = { fighters: lineup(player, opponent), hits: 0, t: 0, result: null, star: opening.star };
+  let prediction;
+  scoreboards[1].querySelector('em').textContent = TACTICS[opening.cpu.tactic].name;
   $('.duelLine b').textContent = stage;
   for (const [i, article] of scoreboards.entries()) {
     article.querySelector('.duelLabel span').textContent = state.fighters[i].ball.name;
@@ -78,8 +90,22 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
       input.nextElementSibling.textContent = show;
       input.setAttribute('aria-valuetext', show);
     }
+    prediction = forecast(state.fighters, aim, opening);
+    $('.duelRead span').textContent = '初撃予想　' + prediction.kind;
+    $('.duelRead b').textContent = prediction.first === null ? '★を取ると次の一撃 ＋8'
+      : (prediction.first === 0 ? '★自分が先取' : '★相手が先取') + ' ・ 次の一撃 ＋8';
     dirty = true;
   }
+  function pick(i) {
+    aim.tactic = i;
+    tactics.forEach((button, j) => button.setAttribute('aria-pressed', String(i === j)));
+    const settings = preset(i, Math.sign(opening.star.x));
+    inputs.forEach(input => { input.value = settings[input.name]; });
+    scoreboards[0].querySelector('em').textContent = TACTICS[i].name;
+    $('.duelHint').textContent = TACTICS[i].hint;
+    refreshAim();
+  }
+  tactics.forEach((button, i) => { button.onclick = () => { if (!match) { pick(i); sound.play('tap'); } }; });
   function drag(e) {
     if (match || e.pointerId !== pointer) return;
     const position = view.aimAt(e.clientX, e.clientY);
@@ -98,7 +124,7 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
     if (pointer === e.pointerId) pointer = null;
   };
   for (const input of inputs) input.oninput = refreshAim;
-  refreshAim();
+  pick(0);
   prepareArena().then(() => {
     if (destroyed) return;
     fire.disabled = false;
@@ -111,13 +137,13 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
 
   fire.onclick = () => {
     if (match || destroyed || fire.disabled) return;
-    match = duel(player, opponent, aim, Math.random() * 4294967296);
+    match = duel(player, opponent, aim, seed);
     state = match.state;
     root.classList.add('duelLive');
     $('.duelAim').hidden = true;
     $('.duelBroadcast').hidden = false;
     host.removeAttribute('aria-label');
-    call.textContent = '勝負開始！　場外か破壊で決着！';
+    call.textContent = '勝負開始！ 金の星をつかむのはどっちだ！';
     sound.play('launch');
     last = performance.now();
   };
@@ -144,9 +170,9 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
       if (event.type === 'impact') {
         view.impact(event, state);
         updateLife();
-        if (!reducedMotion && state.hits <= 12) slow = 0.46;
+        if (!reducedMotion && state.hits <= 12) slow = event.charged >= 0 ? 0.82 : 0.46;
         if (state.result?.reason !== '破壊') sound.play('hit');
-      } else sound.play('tap');
+      } else sound.play(event.type === 'charge' ? 'rare' : 'tap');
     }
     if (state.result) {
       const { win, reason } = state.result;
@@ -157,7 +183,7 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
         : reason === '場外' ? (win ? '見事に押し出した！' : '無念の場外！')
         : '時間切れ！　残りの耐久で判定！';
     }
-    const score = '衝突 ' + state.hits + '回　残り ' + Math.ceil(LIMIT - state.t) + '秒';
+    const score = '衝突 ' + state.hits + '回　残り ' + Math.max(0, Math.ceil(LIMIT - state.t)) + '秒';
     if (score !== board.textContent) board.textContent = score;
     return state.t - start;
   }
@@ -174,7 +200,7 @@ export function mountArena(container, { player, opponent, stage, sound, onFinish
           return;
         }
       } else if (dirty) {
-        view.render(state, aim, dt, 0, end);
+        view.render(state, prediction, dt, 0, end);
         dirty = false;
       }
     }

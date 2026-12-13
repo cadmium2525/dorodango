@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duel, lineup, preview, prepareArena, randomSeries, STEP, LIMIT, RIM } from '../src/arena/physics.js';
+import { duel, forecast, lineup, plan, preset, preview, prepareArena, randomSeries, STEP, LIMIT, RIM, TACTICS } from '../src/arena/physics.js';
 
 await prepareArena();
 const player = Object.freeze({ seed: 1, stats: Object.freeze(Array(5).fill(55)), skills: Object.freeze([]) });
@@ -70,15 +70,61 @@ test('the trajectory guide uses the real launch speed, angle and spin', () => {
 
 test('rim defence and shatter resistance trigger only once per match', () => {
   const rim = { angle: -5, spin: -54, power: 81 };
-  assert.equal(fight(rim, 323741).result.reason, '場外');
-  const save = fight(rim, 323741, { ...player, skills: ['土俵際の粘り'] });
+  assert.equal(fight(rim, 19).result.reason, '場外');
+  const save = fight(rim, 19, { ...player, skills: ['土俵際の粘り'] });
   assert.deepEqual(save.skills, ['土俵際の粘り']);
   const smash = { angle: -13, spin: -83, power: 47 };
   assert.equal(fight(smash, 0).result.reason, '破壊');
   const stand = fight(smash, 0, { ...player, skills: ['不屈の泥魂'] });
   assert.deepEqual(stand.skills, ['不屈の泥魂']);
   assert.ok(stand.impacts.some(pair => pair[0] === 1));
-  assert.equal(fight({ angle: 7, spin: 41, power: 55 }, 17039).result.reason, '判定');
+  assert.equal(fight({ angle: 7, spin: 41, power: 55 }, 32).result.reason, '判定');
+});
+
+test('a rematch keeps the opening fixed but swapping tactics can reverse the outcome', () => {
+  const seed = 6, opening = plan(seed, cpu);
+  const match = tactic => fight(preset(tactic, Math.sign(opening.star.x)), seed).result;
+  const rush = match(0), cut = match(1);
+  assert.equal(rush.tactic, '正面突破');
+  assert.equal(cut.tactic, '横回転');
+  assert.equal(rush.rivalTactic, TACTICS[opening.cpu.tactic].name);
+  assert.equal(rush.rivalTactic, cut.rivalTactic);
+  assert.notEqual(rush.win, cut.win);
+  assert.ok(cut.highlight);
+  assert.deepEqual(plan(cut.seed, cpu), opening);
+  assert.deepEqual(cut, match(1));
+});
+
+test('the forecast shows both paths, predicts a first star and does not mutate the fighters', () => {
+  const seed = 6, opening = plan(seed, cpu);
+  const fighters = lineup(player, cpu), aim = preset(1, Math.sign(opening.star.x));
+  const prediction = forecast(fighters, aim, opening);
+  assert.equal(prediction.first, 0);
+  assert.equal(fighters[0].spin, 0);
+  const sim = duel(player, cpu, aim, seed);
+  try {
+    for (let i = 0; i < 20; i++) sim.step();
+    sim.state.fighters.forEach((f, i) => {
+      const point = prediction.paths[i][20];
+      assert.ok(Math.hypot(point.x - f.x, point.z - f.z) < 0.001);
+    });
+    const charged = [];
+    while (!sim.state.result) {
+      const event = sim.step();
+      if (event?.type === 'impact') {
+        charged.push(event.charged);
+        assert.ok(sim.state.fighters.every(f => !f.charged));
+      }
+    }
+    assert.equal(charged[0], prediction.first);
+    assert.equal(charged[1], -1);
+    assert.equal(charged.filter(index => index !== -1).length, 2);
+  } finally { sim.dispose(); }
+});
+
+test('the same angle, spin and power can still exploit different contact techniques', () => {
+  const impacts = [0, 1, 2].map(tactic => fight({ ...straight, tactic }, 12345).impacts[0]);
+  assert.equal(new Set(impacts.map(pair => pair.join(','))).size, 3);
 });
 
 test('passive skills and permanent training damage affect the collision model', () => {
