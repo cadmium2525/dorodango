@@ -173,7 +173,11 @@ export function press({zone,bar,random,tool,clock,view,gauge,pop,sound,fx,band,s
     },
     up(_,cancelled){
       if(began===null)return
-      if(cancelled){began=null;prepare()}
+      if(cancelled){
+        began=null
+        pose(0)
+        gauge(0,'もう一度長押し')
+      }
       else release()
     }
   }

@@ -130,7 +130,13 @@ export function startGame(host,run,action,sound,done){
     hand(null)
     game.up?.(point(e),e.type!=='pointerup')
   }
-  zone.oncontextmenu=e=>e.preventDefault()
+  // A long press can select the text on either side of the play area on iOS.
+  // Leave buttons and text inputs outside this game alone. Only pointer events score.
+  function preventNative(e){if(e.cancelable)e.preventDefault()}
+  host.addEventListener('selectstart',preventNative)
+  host.addEventListener('contextmenu',preventNative)
+  host.addEventListener('dragstart',preventNative)
+  zone.addEventListener('touchstart',preventNative,{passive:false})
   function frame(now){
     if(finished||closed)return
     const dt=Math.max(0,Math.min(.25,(now-last)/1000))
@@ -149,6 +155,10 @@ export function startGame(host,run,action,sound,done){
   raf=requestAnimationFrame(frame)
   return ()=>{
     closed=true;cancelAnimationFrame(raf);clearTimeout(waitTimer)
+    host.removeEventListener('selectstart',preventNative)
+    host.removeEventListener('contextmenu',preventNative)
+    host.removeEventListener('dragstart',preventNative)
+    zone.removeEventListener('touchstart',preventNative)
     zone.onpointerdown=zone.onpointermove=zone.onpointerup=zone.onpointercancel=zone.onlostpointercapture=null
     view.destroy()
   }
