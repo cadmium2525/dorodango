@@ -1,0 +1,18 @@
+{
+  "name": "泥団子バトラー",
+  "short_name": "泥団子",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#153151",
+  "theme_color": "#153151",
+  "icons": [
+    {
+      "src": "assets/art/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

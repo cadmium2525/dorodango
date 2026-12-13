@@ -1,0 +1,20 @@
+{
+  "name":"dorodango-battler",
+  "private":true,
+  "type":"module",
+  "scripts":{
+    "build":"node tools/build.mjs",
+    "portable":"node tools/portable.mjs",
+    "test:browser":"node tools/playtest.mjs",
+    "test:offline":"node tools/offline-test.mjs",
+    "start":"node tools/serve.mjs",
+    "test":"node --test tests/*.test.*"
+  },
+  "dependencies":{
+    "three":"0.180.0",
+    "@dimforge/rapier3d-compat":"0.19.3",
+    "lucide":"0.544.0",
+    "@fontsource/m-plus-1p":"5.2.7"
+  },
+  "devDependencies":{"esbuild":"0.25.10","playwright-core":"1.56.1"}
+}
