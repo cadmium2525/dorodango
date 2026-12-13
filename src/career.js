@@ -1,4 +1,4 @@
-import {skills,soils,evaluate} from './grow.js'
+import {skills,soils,evaluate,trainingCups} from './grow.js'
 import {heirName} from './legacy.js'
 
 export function initial(){
@@ -25,7 +25,7 @@ export function titles(s){
 }
 export function complete(s,name){
   const r=s.run
-  if(!r||r.turn!==12) return
+  if(!r||r.turn!==12||r.tour||r.event) return
   const parent=r.legacy && s.shelf.find(b=>b.id===r.legacy.parentId)
   if(r.legacy && (!parent||parent.successorId||s.series?.id===parent.id))return
   const ball={...r,...evaluate(r),id:s.shelf.length+1,name:name.trim().slice(0,16)||heirName(s),
@@ -60,6 +60,10 @@ export function cpu(level,index=0,round=0,name){
   if(index>=2)ball.skills.push(skills[[7,6,0][round]].name)
   if(index===3&&round===2){ball.pattern='金砂';ball.color='#bc8228';ball.skills.push('不屈の泥魂')}
   return {...ball,...evaluate(ball)}
+}
+export function trainingRival({index,round}){
+  const cup=trainingCups[index]
+  return cpu(cup.level,index,round,cup.rivals[round])
 }
 export function record(s,player,opponent,match,cup=false){
   const {win,reason}=match
@@ -102,7 +106,7 @@ export function strongest(s,exclude){
 // 36 playtested openings. At least one unmodified preset wins and at
 // least one loses in each. The physics test re-checks this on balance edits.
 const openings=[
-  [1,3,4,5,6,7,8,9,10,11,12,13],
+  [1,3,4,15,6,7,8,9,16,11,12,13],
   [4,5,7,8,9,10,12,14,16,26,27,28],
   [2,3,5,6,7,8,10,11,14,15,20,21]
 ]

@@ -82,20 +82,46 @@ function release(p, aim) {
 }
 
 // Approximate the slope of a shallow parabolic ring in the horizontal plane.
-// Only the contact solver exchanges momentum between the two rigid bodies.
-function roll(p, t, sinceImpact = 0) {
+const SLOPE = 2.58;
+function roll(p, t) {
   // Intact clay grips the steep lip better than a fragmented outer shell.
   const lip = Math.max(0, Math.hypot(p.x, p.z) - 3.7);
-  const bank = 2.58 + lip * 3.65 * clamp((p.hp - 45) / 35, 0, 1);
+  const bank = SLOPE + lip * 3.65 * clamp((p.hp - 45) / 35, 0, 1);
   const bend = p.spin * Math.exp(-t * 0.21)
     + Math.sin(p.wobble + t * 4.3) * (100 - p.round) * 0.0018;
-  // Long isolated orbits lose lateral speed to the rough track.
-  const drift = clamp(sinceImpact - 2.2, 0, 1.6) * (p.x * p.vz - p.z * p.vx)
-    / (0.4 + p.x * p.x + p.z * p.z);
-  const ax = -bank * p.x - p.drag * p.vx - bend * p.vz + drift * p.z;
-  const az = -bank * p.z - p.drag * p.vz + bend * p.vx - drift * p.x;
+  const ax = -bank * p.x - p.drag * p.vx - bend * p.vz;
+  const az = -bank * p.z - p.drag * p.vz + bend * p.vx;
   p.vx += ax * STEP;
   p.vz += az * STEP;
+}
+
+// Split a change in relative velocity so neither ball gains a free push
+// across the ring. The heavier ball resists a bigger fraction of the change.
+function relativeImpulse(a, b, x, z) {
+  const share = b.mass / (a.mass + b.mass);
+  a.vx -= x * share;
+  a.vz -= z * share;
+  b.vx += x * (1 - share);
+  b.vz += z * (1 - share);
+}
+
+// Opposite orbits can miss each other even after both balls lose their own
+// spin. Bleed excess sideways motion in their relative frame, leaving the
+// approach speed and shared motion intact. The launch forecast ends at 0.8 s.
+function settleOrbit(a, b, gap) {
+  if (gap <= 0.9) return;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const vx = b.vx - a.vx, vz = b.vz - a.vz;
+  const d2 = dx * dx + dz * dz;
+  const angular = dx * vz - dz * vx;
+  // The bowl converts potential energy back into speed near the centre.
+  const speed = Math.sqrt(vx * vx + vz * vz + SLOPE * d2);
+  const clearance = 1 - clamp((gap - 1.12) * 0.44, 0, 0.44);
+  const excess = Math.abs(angular) - speed * (a.r + b.r) * clearance;
+  if (excess <= 0 || d2 < 0.01) return;
+  const drag = Math.min(6, (gap - 0.9) * 16);
+  const friction = Math.sign(angular) * excess * drag * STEP / d2;
+  relativeImpulse(a, b, dz * friction, -dx * friction);
 }
 
 export function preview(p, aim, ticks = 60, interval = 5) {
@@ -187,18 +213,20 @@ export function duel(player, opponent, aim, seed) {
   });
 
   let tick = 0, secondStar = false;
-  let lastHit = 0;
+  let lastHit = 0, contactAt = null;
   const state = { fighters, t: 0, hits: 0, result: null, star: opening.star };
   const best = fighters.map(() => ({ damage: 0 }));
 
   function step() {
     if (state.result) return;
     const t = state.t = ++tick * STEP;
+    const [a, b] = fighters;
+    roll(a, t);
+    roll(b, t);
+    settleOrbit(a, b, t - lastHit);
     fighters.forEach((p, i) => {
-      roll(p, t, t - lastHit);
       bodies[i].setLinvel({ x: p.vx, y: 0, z: p.vz }, true);
     });
-    const [a, b] = fighters;
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const normalSpeed = Math.max(0, (dx * (a.vx - b.vx) + dz * (a.vz - b.vz))
@@ -207,13 +235,24 @@ export function duel(player, opponent, aim, seed) {
       / (Math.hypot(dx, dz) || 1);
     world.step(queue);
     let start = false;
-    queue.drainCollisionEvents((_a, _b, began) => { if (began) start = true; });
+    queue.drainCollisionEvents((_a, _b, began) => {
+      contactAt = began ? t : null;
+      if (began) start = true;
+    });
     fighters.forEach((p, i) => {
       const pos = bodies[i].translation();
       const velocity = bodies[i].linvel();
       p.x = pos.x; p.z = pos.z;
       p.vx = velocity.x; p.vz = velocity.z;
     });
+
+    // Very shallow contacts can otherwise roll together until timeout.
+    // Once compressed for 0.16 s the shells spring apart without a free hit.
+    if (contactAt !== null && t - contactAt >= 0.16) {
+      const recoil = 3.6 / Math.hypot(dx, dz);
+      relativeImpulse(a, b, dx * recoil, dz * recoil);
+      contactAt = null;
+    }
 
     let event;
     // Reward a first pass through the marker, then reopen the contest on

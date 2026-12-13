@@ -1,4 +1,5 @@
 import {chromium} from 'playwright-core'
+import { loseTrainingCup } from '../tests/fixtures.js'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {mkdirSync} from 'node:fs'
@@ -38,7 +39,11 @@ try{
   const s=initial()
   for(let j=0;j<2;j++){
     s.run=newRun(j,2,[],101+j)
-    for(let i=0;i<12;i++){train(s.run,i%6,1);if(s.run.event)choose(s.run,0,true)}
+    for(let i=0;i<12;i++){
+      train(s.run,i%6,1)
+      if(s.run.event)choose(s.run,0,true)
+      loseTrainingCup(s.run)
+    }
     complete(s,j===0?'初代の王者':'令和の挑戦者')
   }
   s.run=newRun(0,1,[],88)

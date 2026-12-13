@@ -11,12 +11,14 @@ function fight(aim, seed, a = player, b = cpu) {
   const simulation = duel(a, b, aim, seed);
   const { state } = simulation;
   const impacts = [];
+  const times = [];
   const skills = [];
   try {
     for (let frame = 0; frame <= LIMIT / STEP && !state.result; frame++) {
       const event = simulation.step();
       if (event?.skill) skills.push(event.skill);
       if (event?.type === 'impact') {
+        times.push(state.t);
         const [x, y] = state.fighters;
         assert.ok(Math.hypot(x.x - y.x, x.z - y.z) <= x.r + y.r + 0.22);
         impacts.push(state.fighters.map(f => f.hp));
@@ -39,7 +41,7 @@ function fight(aim, seed, a = player, b = cpu) {
     }
     simulation.step();
     assert.equal(state.t, result.seconds);
-    return { result, impacts, skills };
+    return { result, impacts, skills, times };
   } finally { simulation.dispose(); }
 }
 
@@ -142,12 +144,36 @@ test('passive skills and permanent training damage affect the collision model', 
   assert.ok(boosted < fight(straight, 11, player, heavy).impacts[0][1]);
 });
 
+function checkPace({ times, result }) {
+  assert.ok(times.length && times[0] < 2.5, 'launch to first hit');
+  const timeline = [...times, result.seconds];
+  for (let i = 1; i < timeline.length; ++i) {
+    assert.ok(timeline[i] - timeline[i - 1] < 4, 'extended gap between hits or before the verdict');
+  }
+}
+
+test('crossing orbits recover and touching balls separate before the verdict', () => {
+  // Previously missed for 21 s straight, missed for 19.75 s after a hit,
+  // and rolled together without separating for the last 7 s, respectively.
+  checkPace(fight(preset(1, 1), 23311854,
+    { seed: 285896, skills: ['土俵際の粘り'], stats: [52, 56, 100, 100, 40] },
+    { seed: 544377, skills: ['鋼の外殻'], stats: [85, 28, 56, 37, 86] }));
+  checkPace(fight({ angle: 3, power: 61, spin: -19, tactic: 1 }, 2304292922,
+    { seed: 448345, skills: ['不屈の泥魂', '鏡面仕上げ'], stats: [27, 77, 69, 62, 78] },
+    { seed: 931078, skills: ['鏡面仕上げ'], stats: [94, 88, 64, 83, 26] }));
+  checkPace(fight(preset(2, -1), 4105988230,
+    { seed: 203011, skills: ['土俵際の粘り'], stats: [74, 42, 81, 64, 91] },
+    { seed: 344290, skills: ['ロケットスタート', '衝撃吸収', '鏡面仕上げ'], stats: [98, 67, 62, 79, 73] }));
+});
+
 test('varied releases and stats produce all finish types without indefinite orbits', () => {
   const rand = randomSeries(19733);
   const ball = () => ({ seed: Math.floor(rand() * 99999), skills: [], stats: Array.from({ length: 5 }, () => Math.floor(rand() * 55 + 29)) });
-  const results = Array.from({ length: 52 }, () => fight({
+  const matches = Array.from({ length: 52 }, () => fight({
     angle: rand() * 48 - 24, power: 40 + 60 * rand(), spin: rand() * 200 - 100,
-  }, rand() * 999999, ball(), ball()).result);
+  }, rand() * 999999, ball(), ball()));
+  matches.forEach(checkPace);
+  const results = matches.map(m => m.result);
   assert.deepEqual(new Set(results.map(m => m.reason)), new Set(['破壊','場外','判定']));
   assert.ok(results.every(m => m.hits > 0));
   const mean = results.reduce((s, m) => s + m.seconds + Math.min(12, m.hits) * 0.33 + 1.25, 0) / results.length;

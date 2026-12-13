@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { loseTrainingCup } from './fixtures.js'
 import assert from 'node:assert/strict'
 import {initial,complete,record,daily,dailyResult,titles} from '../src/career.js'
 import {newRun,train,choose} from '../src/grow.js'
@@ -10,6 +11,7 @@ function finish(s,name=''){
   while(s.run.turn<12){
     train(s.run,s.run.turn%6,.87)
     if(s.run.event)choose(s.run,0,true)
+    loseTrainingCup(s.run)
   }
   return complete(s,name)
 }

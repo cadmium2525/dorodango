@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { loseTrainingCup } from './fixtures.js'
 import assert from 'node:assert/strict'
 import { choose, evaluate, newRun, skills, soils, tools, train } from '../src/grow.js'
 import { complete, cpu, cups, initial, record, rounds, strongest, titles } from '../src/career.js'
@@ -15,6 +16,7 @@ function grow(state, seed=88, soil=0, second=1, quality=0.7) {
   for (const action of plan) {
     train(state.run,action,quality)
     if (state.run.event) choose(state.run,0,true)
+    loseTrainingCup(state.run)
   }
   return state.run
 }
@@ -205,6 +207,7 @@ test('finishing a second work from a recipe does not replace the active cup entr
   for (const action of state.run.guide) {
     train(state.run,action,1)
     if (state.run.event) choose(state.run,1)
+    loseTrainingCup(state.run)
   }
   const fresh = complete(state,'二代目')
   const saved = restore(state)

@@ -12,27 +12,12 @@ page.on('console',e=>{if(['error','warning'].includes(e.type()))console.log(e.te
 const wait=t=>page.waitForTimeout(t),click=s=>page.locator(s).first().click(),text=n=>page.getByText(n,{exact:true}).first().click(),shot=async n=>{await wait(360); await page.screenshot({path:'.tmp/'+n+'.png'})}
 await page.goto(process.env.URL||pathToFileURL('index.html').href)
 const data=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dorodango-v1')))
-try {
-await click('.start')
-await shot('soil')
-await page.locator('.options button').nth(1).click()
-await click('.wide')
-await shot('grow')
-await page.setViewportSize({width:1280,height:760})
-await shot('growpc')
-await page.setViewportSize({width:390,height:844})
-for(let t=0;t<12;t++){
- const idx=t%6
- if(await page.locator('.event').count()){
-   await shot('evt');await page.locator('.event button.choice').last().click()
- }
- console.log('turn',t+1,'stats',(await data()).run.stats)
- if(t===4){await page.reload();await click('.start')}
+async function train(idx,capture=false){
  await click('.c'+idx)
- if(!t)await shot('explain')
+ if(capture&&idx===0)await shot('explain')
  await click('dialog .primary')
  await wait(350)
- if(t<6)await shot('mini'+idx)
+ if(capture)await shot('mini'+idx)
  const zone=page.locator('.playzone')
  const {x,y,width:w,height:h}=await zone.boundingBox()
  const scale=Math.min(w*.9,h),mid=x+w/2,cy=y+h/2
@@ -100,6 +85,65 @@ for(let t=0;t<12;t++){
  }
  await zone.waitFor({state:'detached',timeout:27000})
 }
+async function resume(selector){
+ const before=(await data()).run
+ await page.reload()
+ await click('.start')
+ await page.waitForSelector(selector)
+ assert.deepEqual((await data()).run,before)
+}
+async function tournament(index){
+ const turn=index===0?6:12
+ const tag=index===0?'mid':'last'
+ await resume('.grow-cup')
+ for(let round=0;round<3;round++){
+  const n=(await data()).run.matches?.length??0
+  await shot(tag+'-cup-'+round)
+  await click('.grow-cup .primary')
+  await page.waitForSelector('.duelFire:enabled')
+  await click('.duelFire')
+  await page.waitForSelector('.result .primary',{timeout:90000})
+  await shot(tag+'-result-'+round)
+  const {run,wins,losses,record}=await data()
+  assert.equal(wins+losses+record.length,0)
+  assert.equal(run.turn,turn)
+  assert.equal(run.matches.length,n+1)
+  const match=run.matches.at(-1)
+  assert.equal(match.index,index)
+  assert.equal(match.round,round)
+  console.log(tag,'round',round+1,'won',match.win,match.reason)
+  await click('.result .primary')
+  if(!match.win||round===2)break
+  await resume('.training.bonus')
+  await shot(tag+'-bonus-'+round)
+  await train(0)
+  await page.waitForSelector('.grow-cup')
+  const next=(await data()).run
+  assert.equal(next.turn,turn)
+  assert.equal(next.matches.length,n+1)
+  assert.equal(next.matches.at(-1).extra,0)
+ }
+ await page.waitForSelector(index===0?'.training:not(.bonus)':'#naming')
+}
+try {
+await click('.start')
+await shot('soil')
+await page.locator('.options button').nth(1).click()
+await click('.wide')
+await shot('grow')
+await page.setViewportSize({width:1280,height:760})
+await shot('growpc')
+await page.setViewportSize({width:390,height:844})
+for(let t=0;t<12;t++){
+ console.log('turn',t+1,'stats',(await data()).run.stats)
+ if(t===4)await resume('.training')
+ await train(t%6,t<6)
+ if(await page.locator('.event').count()){
+   await shot('evt');await page.locator('.event button.choice').last().click()
+ }
+ if(t===5||t===11)await tournament(t===5?0:1)
+}
+const matches=(await data()).run.matches
 await shot('finish')
 await page.fill('#naming','紅い閃光')
 await click('.primary')
@@ -130,6 +174,7 @@ await shot('record')
 const s=await data()
 console.log(s.shelf[0],s.record,s.coins)
 assert(s.wins+s.losses===1)
+assert.deepEqual(s.shelf[0].matches,matches)
 assert(s.owned.length===1&&s.recipes.length===1&&s.shelf.length===1)
 assert(!err.length)
 } catch(e){console.log(e);await shot('fail');process.exitCode=1}

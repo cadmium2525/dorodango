@@ -2,7 +2,8 @@
 export const cap = n=>Math.max(0,Math.min(1,n))
 const tau=Math.PI*2
 export function randomFor(run,action){
-  let seed=((run.seed||0) ^ Math.imul(run.turn+1,0x9e3779b9) ^ action)>>>0
+  const slot=run.tour?.bonus ? 12+run.tour.index*2+run.tour.round : run.turn+1
+  let seed=((run.seed||0) ^ Math.imul(slot,0x9e3779b9) ^ action)>>>0
   return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 }
 export function circle(angle,r=1){

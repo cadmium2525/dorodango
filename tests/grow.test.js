@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { loseTrainingCup } from './fixtures.js'
 import assert from 'node:assert/strict'
 import { actions, choose, evaluate, newRun, preview, rankForScore, skills, soils, tools, train } from '../src/grow.js'
 
@@ -7,8 +8,9 @@ const reload = run => JSON.parse(JSON.stringify(run))
 
 function play(run, commands=recipe, quality=0.7) {
   while (run.turn < 12) {
-    if (run.event) choose(run,0,true)
     train(run,commands[run.turn % commands.length],quality)
+    if (run.event) choose(run,0,true)
+    loseTrainingCup(run)
   }
   return run
 }
@@ -118,6 +120,7 @@ test('seeded runs keep all resources in bounds and make every event, skill and r
         stories.add(run.event.title)
         choose(run,(turn+seed)%2,true)
       }
+      loseTrainingCup(run)
       for (const n of [...run.stats,run.water,run.dryness,run.cracks]) {
         assert.ok(Number.isInteger(n) && n >= 0 && n <= 100)
       }

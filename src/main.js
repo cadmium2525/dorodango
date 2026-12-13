@@ -3,10 +3,10 @@ import {sound} from './sound.js'
 import {heirName, status, lineage, playable, powder} from './legacy.js'
 import {ceremony} from './ceremony.js'
 import {viewer, legacyPatterns} from './mud.js'
-import {soils,tools,skills,actions,newRun,train,choose,evaluate,preview} from './grow.js'
+import {soils,tools,skills,actions,newRun,train,choose,evaluate,preview,trainingCups,trainingSteps,cupSeed,winBoost,settleCup,skipBonus} from './grow.js'
 import {startGame,exercises} from './minigame.js'
 import {mountArena} from './arena.js'
-import {initial,titles,complete,cups,rounds,cpu,record,strongest,daily,dailyResult} from './career.js'
+import {initial,titles,complete,cups,rounds,cpu,record,strongest,daily,dailyResult,trainingRival} from './career.js'
 
 const $=q=>document.querySelector(q)
 const app=$('#app'),popup=$('#popup'),key='dorodango-v1'
@@ -78,6 +78,11 @@ function confirmBox(title,text,ok,fn){
   modal(title,'<p>'+text+'</p><div class="buttons">'+btn('やめる',()=>popup.close(),'light')+btn(ok,()=>{popup.close();fn()},'primary')+'</div>')
 }
 function money(){return '<span class="money">'+coin+state.coins.toLocaleString('ja-JP')+'</span>'}
+function progress(r){
+  if(r.event)return '育成イベント'
+  if(r.tour)return trainingCups[r.tour.index].name+' '+(r.tour.bonus?'追加育成':rounds[r.tour.round])
+  return r.turn===12?'完成！':'残り '+(12-r.turn)+' ターン'
+}
 function home(){
   clear()
   app.className='home'
@@ -88,12 +93,12 @@ function home(){
     '<div class="end">'+btn(money(),shop,'wallet','aria-label="所持コイン '+state.coins+'　道具屋"')+mute()+roundBtn(CircleHelp,'遊び方',help)+'</div></div>'+
     '<div class="brand"><h1><img alt="泥団子バトラー" src="'+asset('logo')+'" draggable="false"></h1>'+
     btn('<span>'+icon(Play,27)+(running?'育成をつづける':'育成スタート')+icon(ChevronsRight,33)+'</span>',running?grow:()=>soilSelect(),'start')+
-    (running?btn((state.run.turn===12?'完成！':'残り '+(12-state.run.turn)+' ターン')+'　'+mixname(state.run),grow,'resume'):'')+'</div>'+
+    (running?btn(progress(state.run)+'　'+mixname(state.run),grow,'resume'):'')+'</div>'+
     '<nav>'+links.map(([image,text,fn],i)=>btn(art(image)+'<span>'+text+'</span>',fn,'tile tile'+i)).join('')+'</nav>'
   if(!persist)toast('このブラウザでは記録を保存できません')
 }
 function help(){
-  modal('遊び方','<div class="help"><h3>1　土を選んで12ターン育成</h3><p>土は2種類まで配合できる。天気と水分を見ながら、指やマウスで握ったり磨いたりしよう。途中でホームに戻ってもターンごとに自動保存。</p><h3>2　どんな団子にする？</h3><p>硬度で相手を砕き、重量で押し出す。真球度は速度と直進性、光沢は滑り、粘りは耐久力。水分を減らしすぎてひびが増えたら、水分を調整しよう。</p><h3>3　一投勝負で世界を目指せ</h3><p>相手の予告軌道を見て戦法を選び、角度・勢い・回転を調整して発射。金の星で次の一撃を強化しよう。破壊か場外で勝利！ 決着しなければ判定へ。試合で壊れても団子は展示棚に残るよ。</p><h3>4　先代の粉で継承</h3><p>土選びか展示棚で先代を選び、得意な能力と模様を引き継ごう。後継ぎを保存すると先代は引退。戦績とレシピは残り、後継ぎで「先代の記憶」に挑めます。</p><h3>オフライン版</h3><p>対戦相手はCPUと自分の作品。記録はこの端末のブラウザ内に保存されます。サイトデータを消すと記録も消えます。</p><small>音楽・効果音　かなでる（cadmium2525 / mp4mp3）</small></div>'+btn('わかった！',()=>popup.close(),'primary wide'))
+  modal('遊び方','<div class="help"><h3>1　土を選んで12ターン育成</h3><p>土は2種類まで配合できる。天気と水分を見ながら、指やマウスで握ったり磨いたりしよう。途中でホームに戻ってもターンごとに自動保存。</p><h3>6ターン目と12ターン目に育成大会</h3><p>若葉杯と輝石杯はそれぞれ3勝で優勝！ 1回戦と準決勝では、勝つと全能力が1上がり、次の試合までに1回だけ追加で育成できるよ。決勝の勝利で若葉杯は全能力＋2、輝石杯は全能力＋3。負けてもそれまでの成長は残るよ。</p><h3>2　どんな団子にする？</h3><p>硬度で相手を砕き、重量で押し出す。真球度は速度と直進性、光沢は滑り、粘りは耐久力。水分を減らしすぎてひびが増えたら、水分を調整しよう。</p><h3>3　一投勝負で世界を目指せ</h3><p>相手の予告軌道を見て戦法を選び、角度・勢い・回転を調整して発射。金の星で次の一撃を強化しよう。破壊か場外で勝利！ 決着しなければ判定へ。試合で壊れても団子は展示棚に残るよ。</p><h3>4　先代の粉で継承</h3><p>土選びか展示棚で先代を選び、得意な能力と模様を引き継ごう。後継ぎを保存すると先代は引退。戦績とレシピは残り、後継ぎで「先代の記憶」に挑めます。</p><h3>オフライン版</h3><p>対戦相手はCPUと自分の作品。記録はこの端末のブラウザ内に保存されます。サイトデータを消すと記録も消えます。</p><small>音楽・効果音　かなでる（cadmium2525 / mp4mp3）</small></div>'+btn('わかった！',()=>popup.close(),'primary wide'))
 }
 
 function bars(b,delta=null){
@@ -172,7 +177,10 @@ function begin(base,second,guide,l=null){
     if(parent && status(state,parent))return toast('この団子は継承できません')
     const prev=state.run
     state.run=newRun(base,second,state.owned,undefined,l)
-    if(guide)state.run.guide=[...guide]
+    if(guide){
+      state.run.guide=[...guide.history]
+      for(const m of guide.matches??[])if(m.extra!=null)state.run.guide[12+m.index*2+m.round]=m.extra
+    }
     if(!save()&&l){state.run=prev;return}
     if(l){
       clear('grow')
@@ -193,20 +201,36 @@ function abandon(){
 function grow(){
   const r=state.run
   if(!r)return home()
-  if(r.turn===12)return finish()
   if(r.event)return eventScreen()
+  const tour=r.tour
+  if(tour&&!tour.bonus)return growCup()
+  if(!tour&&r.turn===12)return finish()
   clear('grow')
   const w=r.weather
   const wx=w.name==='小雨'?CloudRain:w.name==='曇り'?Cloud:Sun
-  const guide=r.guide?.[r.turn]
+  const guide=r.guide?.[tour?12+tour.index*2+tour.round-1:r.turn]
+  const target=trainingCups[tour?.index??(r.turn<6?0:1)]
+  const headline=tour?target.name+' ・ 追加育成':'育成中'
+  const timing=tour?'追加 <b>1</b> ターン':'残り <b>'+(12-r.turn)+'</b> ターン'
+  const scout=()=>{
+    const rival=trainingRival(tour)
+    modal(rounds[tour.round]+'の相手','<h3>'+nameTag(rival)+'</h3>'+bars(rival)+special(rival)+
+      '<p class="note">'+(tour.round===1?'真球度と光沢が高い相手。硬度と重量を上げて正面から攻めよう。':'硬度と粘りが高い相手。水分調整で粘りを伸ばして受け流すのも手だよ。')+'</p>'+
+      btn('追加育成に戻る',()=>popup.close(),'primary wide'))
+  }
+  const schedule=tour?btn(icon(Swords,17)+rounds[tour.round]+'の相手　'+target.rivals[tour.round]+icon(ChevronRight,16),scout,'scout'):
+    icon(Trophy,16)+target.name+'まであと'+(target.turn-r.turn)+'ターン'
+  const skip=()=>confirmBox('追加育成を見送る？','この1ターンは次の試合へ持ち越せません。','試合へ進む',()=>{
+    skipBonus(r);delete r.report;save();grow()
+  })
   if(w.name==='小雨')app.classList.add('rain')
   if(w.name==='曇り')app.classList.add('cloudy')
   const moveButtons=actions.map((a,i)=>btn('<i>'+icon(symbols[i],24)+'</i><span>'+a.name+'<small>'+a.desc+(r.owned.includes(i)?' ↑':'')+'</small></span>',()=>explain(i),'command c'+i+(guide===i?' prefer':''))).join('')
-  page('育成中',home,'<section class="training"><div class="showcase weather'+(wx===CloudRain?' wet':'')+'">'+
-    '<div class="turn"><span>残り <b>'+(12-r.turn)+'</b> ターン</span><span>'+icon(wx,19)+w.name+'　'+w.temp+'℃　湿度 '+w.humidity+'%</span></div>'+
+  page(headline,home,'<section class="training'+(tour?' bonus':'')+'"><div class="showcase weather'+(wx===CloudRain?' wet':'')+'">'+
+    '<div class="turn"><span>'+timing+'</span><span>'+icon(wx,19)+w.name+'　'+w.temp+'℃　湿度 '+w.humidity+'%</span></div>'+
     '<div class="stage"></div><div class="caption laststep">'+(r.report?esc(r.report):mixname(r))+'</div></div>'+
-    '<div class="panel">'+bars(r)+conditions(r)+special(r)+'<div class="line"><b>'+(guide!=null?'レシピ推奨　'+actions[guide].name:'どう育てる？')+'</b>'+btn(icon(History,17)+'履歴',()=>history(r),'link')+'</div><div class="commands">'+moveButtons+'</div>'+
-    '<div class="line">'+btn('最初から',abandon,'text')+btn(icon(CircleHelp,16)+'遊び方',help,'text')+'</div></div></section>','wrap','',false)
+    '<div class="panel"><div class="cup-time">'+schedule+'</div>'+bars(r)+conditions(r)+special(r)+'<div class="line"><b>'+(guide!=null?'レシピ推奨　'+actions[guide].name:'どう育てる？')+'</b>'+btn(icon(History,17)+'履歴',()=>history(r),'link')+'</div><div class="commands">'+moveButtons+'</div>'+
+    '<div class="line">'+(tour?btn('追加育成を見送る',skip,'text skip-extra'):btn('最初から',abandon,'text'))+btn(icon(CircleHelp,16)+'遊び方',help,'text')+'</div></div></section>','wrap','',false)
   watch(r)
 }
 function explain(i){
@@ -228,7 +252,6 @@ function mini(i){
     train(r,i,q)
     r.report=(q>.89?'大成功！ ':q>.62?'成功！ ':'完了　')+labels.map((l,k)=>r.stats[k]!==prev[k]?l+plus(r.stats[k]-prev[k]):'').filter(Boolean).join('　')
     save()
-    if(r.turn===12){sound.play('finish');finish();return}
     grow()
     if(r.event)toast(r.report)
   })
@@ -241,7 +264,7 @@ function eventScreen(){
       if(!i&&e.practice){
         const friend=cpu(Math.min(61,Math.round(r.stats.reduce((a,b)=>a+b)/5)),0,0,'友達のコロ助')
         fight({...r,...evaluate(r),name:'育成中の団子'},friend,'練習試合')
-      }else{choose(r,i);save();grow();toast(c.desc)}
+      }else{choose(r,i);delete r.report;save();grow();toast(c.desc)}
     },'choice')).join('')+'</div>','center','',false)
 }
 function finish(){
@@ -249,7 +272,7 @@ function finish(){
   const r=state.run,b={...r,...evaluate(r)}
   page('泥団子が完成！',home,
     '<section class="selection"><div class="showcase"><div class="stage"></div><div class="caption">'+mixname(b)+'</div></div><div class="panel"><div class="rating">'+rank(b)+' 総合評価 <strong>'+b.score+'</strong> 点</div>'+
-    bars(b)+special(b)+'<label class="naming">名前をつけよう<input id="naming" maxlength="16" placeholder="'+esc(heirName(state))+'" autocomplete="off"></label>'+
+    bars(b)+special(b)+cupSummary(b)+'<label class="naming">名前をつけよう<input id="naming" maxlength="16" placeholder="'+esc(heirName(state))+'" autocomplete="off"></label>'+
     '<div class="line">育成報酬<span>'+coin+' 120</span></div>'+next('展示棚に保存',()=>{
       const previous=state
       state=JSON.parse(JSON.stringify(state))
@@ -264,9 +287,20 @@ function finish(){
   watch(b)
 }
 
+function cupSummary(b){
+  if(!b.matches?.length)return ''
+  return '<div class="cup-record">'+trainingCups.map((c,i)=>{
+    const games=b.matches.filter(m=>m.index===i)
+    if(!games.length)return ''
+    const won=games.filter(m=>m.win).length
+    return '<span class="'+(won===3?'crowned':'')+'">'+icon(Trophy,16)+c.name+'　'+(won===3?'優勝':won+'勝')+'</span>'
+  }).join('')+'</div>'
+}
 function history(b){
-  modal('育成履歴','<p>'+mixname(b)+'　'+b.turn+' / 12 ターン</p><div class="steps">'+
-    b.history.map((a,i)=>'<span><b>'+(i+1)+'</b>'+actions[a].name+'</span>').join('')+'</div>'+
+  const steps=trainingSteps(b),extra=steps.length-b.turn
+  modal('育成履歴','<div class="history-heading">'+mixname(b)+'<span>'+b.turn+' / 12 ターン'+(extra?' ＋追加'+extra+'回':'')+'</span></div>'+cupSummary(b)+'<div class="steps">'+
+    steps.map(s=>'<span><b class="'+(s.turn?'':'extra')+'">'+(s.turn||'＋')+'</b>'+actions[s.action].name+'</span>').join('')+'</div>'+
+    (b.matches??[]).map(m=>'<div class="cup-log">'+trainingCups[m.index].name+' '+rounds[m.round]+'<span>'+esc(m.reason)+' ・ '+(m.win?'勝利　全能力＋'+winBoost(m):'敗退')+'</span></div>').join('')+
     (b.id?btn(icon(NotebookPen)+'レシピに登録',()=>register(b),'primary wide'):''))
 }
 function register(b){
@@ -277,7 +311,7 @@ function recipes(){
   modal('レシピ帳','<p>同じ土で始め、過去のコマンドをおすすめします。先代の粉は使いません。</p>'+
     (state.recipes.length?state.recipes.map(id=>{
       const b=pull(id)
-      return btn('<span>'+nameTag(b)+'<small>'+mixname(b)+'</small></span>'+icon(ChevronRight),()=>begin(b.soil,b.second,b.history),'choice')
+      return btn('<span>'+nameTag(b)+'<small>'+mixname(b)+'</small></span>'+icon(ChevronRight),()=>begin(b.soil,b.second,b),'choice')
     }).join(''):'<p class="note">展示棚から完成した団子を選ぶとレシピを登録できます。</p>'))
 }
 function noBall(){
@@ -396,22 +430,67 @@ function cupPreview(tier){
     next('試合へ',()=>{state.series={tier,round,id:b.id,seed:active&&s.seed!=null?s.seed:randomSeed()};save();fight(b,other,'cup')},'primary wide'))
 }
 const randomSeed=()=>Math.floor(Math.random()*4294967296)
+function growCup(){
+  clear('grow')
+  const r=state.run, t=r.tour, c=trainingCups[t.index]
+  if(t.index)app.classList.add('stadium')
+  const me={...r,...evaluate(r),name:'育成中の団子'}
+  const rival=trainingRival(t)
+  const fighter=b=>'<div>'+pebble(b)+'<span>'+nameTag(b)+'</span></div>'
+  const lane=(v,side)=>'<div class="lane '+side+'"><i><u style="width:'+v+'%"></u></i><b>'+v+'</b></div>'
+  const compare=labels.map((name,i)=>lane(r.stats[i],'blue')+'<span>'+name+'</span>'+lane(rival.stats[i],'red')).join('')
+  const launch=()=>fight(me,rival,c.name+' '+rounds[t.round],{training:true})
+  page('育成大会',home,'<div class="panel grow-cup">'+
+    '<div class="cup-title">'+icon(Trophy,32)+'<h2>'+c.name+'</h2><span>'+(t.index?'最終大会':'中間大会')+'</span></div>'+
+    '<div class="ladder">'+rounds.map((n,i)=>'<span class="'+(i===t.round?'current':i<t.round?'clear-round':'')+'">'+(i<t.round?'✓ ':'')+n+'</span>').join('')+'</div>'+
+    '<div class="faceoff">'+fighter(me)+'<em>VS</em>'+fighter(rival)+'</div>'+
+    '<div class="comparison">'+compare+'</div>'+
+    (rival.skills.length?'<small>相手の特技　'+rival.skills.map(n=>btn(icon(Star,13)+n,()=>skillInfo(n),'skill')).join('')+'</small>':'')+
+    (r.report?'<p class="training-report">'+esc(r.report).split(/[　 ]+/).map(token=>'<span>'+token+'</span>').join('')+'</p>':'')+
+    '<div class="cup-prize">'+icon(Medal,24)+(t.round===2?'優勝で全能力＋'+winBoost(t):'勝てば全能力＋1 ＆ 追加育成1回')+'</div>'+
+    next(rounds[t.round]+'へ',launch,'primary wide')+
+    '<small class="cup-exit">負けても成長はそのまま。'+(t.index?'大会後に完成！':'大会後は残り6ターン！')+'</small></div>','center','',false)
+}
+function cupResult(stage,match,opponent,seed){
+  const r=state.run
+  const prize=settleCup(r,seed,match)
+  if(!prize)return grow()
+  const {win,reason,highlight}=match
+  const final=r.turn===12
+  const nextStep=r.tour?'追加育成へ':final?'完成した団子を見る':'育成に戻る'
+  r.report=win?stage+' 勝利！　全能力＋'+prize.gain:stage+' 終了　ここから仕上げよう！'
+  save()
+  clear(null)
+  if(final)app.classList.add('stadium')
+  sound.play(win?'win':'lose')
+  const note=r.tour?rounds[r.tour.round]+'の前に1ターン追加！':final?'これまでの成長で総合評価が決まるよ。':'残り6ターン。次は輝石杯！'
+  page('試合結果',grow,'<div class="panel result">'+(prize.champion?art('trophy'):'')+
+    '<h2 class="decision '+(win?'won':'')+'">'+(prize.champion?'優勝！':win?'勝利！':'敗退')+'</h2>'+
+    '<h3>'+stage+'　'+esc(reason)+'</h3>'+
+    '<div class="versus"><div>育成中の団子<b>'+esc(match.tactic)+'</b></div>VS<div>'+esc(opponent.name)+'<b>'+esc(match.rivalTactic)+'</b></div></div>'+
+    '<p class="highlight">'+esc(highlight)+'</p>'+
+    (win?'<p class="reward">'+icon(Medal,19)+(prize.champion?'優勝':'勝利')+'ボーナス　全能力＋'+prize.gain+'</p>'+bars(r,prize.delta):'<p class="reward">ここまでの成長はそのまま！</p>')+
+    '<p class="note">'+note+'</p>'+
+    next(nextStep,()=>{if(!r.tour&&final)sound.play('finish');grow()},'primary wide')+'</div>','center')
+}
 function fight(player,opponent,mode,options={}){
   clear('battle')
   const practice=mode==='練習試合',cup=mode==='cup',trial=options.daily
   const review=options.review
-  const stadium=review?review.stadium:cup&&state.series.tier>=2
+  const training=options.training
+  const stadium=review?review.stadium:training?state.run.tour.index===1:cup&&state.series.tier>=2
   if(stadium)app.classList.add('stadium')
   const stage=review?'一投を研究':cup?cups[state.series.tier].name+' '+rounds[state.series.round]:mode||'自由対戦'
-  const back=practice?grow:battle
-  const seed=review?.seed??trial?.seed??(cup?state.series.seed:randomSeed())
+  const back=practice||training?grow:battle
+  const seed=review?.seed??trial?.seed??(training?cupSeed(state.run):cup?state.series.seed:randomSeed())
   page(stage,()=>confirmBox('試合から戻る？','試合は記録されません。','戻る',back),'<div id="arena"></div>','arenaMain','',false)
   stop=mountArena($('#arena'),{player,opponent,stage,seed,sound,onFinish:match=>{
+    if(training)return cupResult(stage,match,opponent,seed)
     const win=match.win
     let outcome,prize
     const firstMemory=!review&&win&&player.legacy&&player.legacy.parentId===opponent.id&&!player.mastered
     if(!review){
-      if(practice)choose(state.run,0,win)
+      if(practice){choose(state.run,0,win);delete state.run.report}
       else if(trial)prize=dailyResult(state,trial.key,win)
       else outcome=record(state,player,opponent,match,cup)
       save()

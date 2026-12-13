@@ -1,4 +1,5 @@
 import {chromium} from 'playwright-core'
+import { loseTrainingCup } from '../tests/fixtures.js'
 import {mkdirSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -19,6 +20,7 @@ function trainAll(s){
   while(s.run.turn<12){
     train(s.run,[0,2,3,1,3,5,4,2,5,3,1,4][s.run.turn],1)
     if(s.run.event)choose(s.run,0,true)
+    loseTrainingCup(s.run)
   }
 }
 try{

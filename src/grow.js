@@ -82,7 +82,7 @@ export function newRun(soil, second=null, owned=[], seed=Math.floor(Math.random(
     soil, second, owned:[...owned], seed, turn:0,
     stats:main.stats.map((v,i) => blend(v, sub.stats[i])),
     water, dryness:Math.round(39 - 0.45 * water), cracks:0, weather:weather(seed,0),
-    pattern:null, skills:[], history:[], event:null, seenEvents:[],
+    pattern:null, skills:[], history:[], event:null, seenEvents:[], matches:[],
   }
   if(legacy){
     run.legacy={...legacy}
@@ -191,7 +191,8 @@ export function preview(run, action, quality=0.7) {
       break
   }
 
-  const repeated = run.history.at(-1) === action && run.history.at(-2) === action
+  const past = trainingSteps(run)
+  const repeated = past.at(-1)?.action === action && past.at(-2)?.action === action
   if (repeated) hint = '同じ作業を3回以上続けると伸びが鈍る。'
   const factor = (0.65 + clamp(quality,0,1) * 0.5) * (repeated ? 0.65 : 1)
   const stats = amount.map((gain,i) => {
@@ -275,7 +276,7 @@ function rollEvent(run, action) {
   // Weather and technique bias which stories appear. No story repeats in one run.
   const candidates = [0,1,2,6]
   if (run.weather.name === '小雨') candidates.push(2,2)
-  if (action === 4 && run.history.filter(n => n === 4).length > 1) candidates.push(3,3,3)
+  if (action === 4 && trainingSteps(run).filter(step => step.action === 4).length > 1) candidates.push(3,3,3)
   if (action === 5 && (run.dryness >= 50 || run.water <= 25)) candidates.push(4,4,4)
   if (run.stats[3] >= 40 || action === 4) candidates.push(5,5)
   const fresh = candidates.filter(id => !run.seenEvents.includes(id))
@@ -297,13 +298,75 @@ function finish(run) {
   }
 }
 
+// Keep the 12 recipe slots stable even if the new ball wins a different number
+// of rounds. A bonus command belongs to the match that awarded it.
+export const trainingCups = [
+  {turn:6, name:'若葉杯', level:34, rivals:['砂場のタケル','つむじ風のリン','大岩ゴン太']},
+  {turn:12, name:'輝石杯', level:62, rivals:['赤土のガク','流星のミオ','金剛のレオ']}
+]
+
+export function trainingSteps(run) {
+  const steps = []
+  run.history.forEach((action,i) => {
+    steps.push({action,turn:i+1})
+    for (const m of run.matches ?? []) {
+      if (m.extra != null && trainingCups[m.index].turn === i+1)
+        steps.push({action:m.extra, index:m.index, round:m.round})
+    }
+  })
+  return steps
+}
+
+export function cupSeed(run) {
+  const t=run.tour
+  if (!t || t.bonus || run.event) return null
+  return Math.floor(draw(run.seed,60+t.index*3+t.round)*4294967296)
+}
+
+export const winBoost = tour => tour.round === 2 ? 2 + tour.index : 1
+
+export function settleCup(run,seed,match) {
+  const t=run.tour
+  if (!t || seed == null || seed !== cupSeed(run) || typeof match?.win !== 'boolean') return
+  const {index,round}=t
+  const champion=match.win && round===2
+  const gain=match.win ? winBoost(t) : 0
+  const delta=run.stats.map(n=>Math.min(gain,100-n))
+  apply(run,{stats:delta})
+  run.matches.push({index,round,win:match.win,reason:match.reason})
+  if (match.win && !champion) {
+    t.round++
+    t.bonus=true
+  } else {
+    delete run.tour
+    if (index===1) finish(run)
+  }
+  surface(run)
+  return {champion,gain,delta}
+}
+
+export function skipBonus(run) {
+  if (run.tour?.bonus) run.tour.bonus=false
+}
+
 export function train(run,action,quality=0.7) {
-  if (run.event || run.turn >= 12 || !Number.isInteger(action) || !actions[action]) return
+  if (run.event || !Number.isInteger(action) || !actions[action]) return
+  if (run.tour ? !run.tour.bonus : run.turn >= 12) return
   apply(run, preview(run,action,quality))
+  if (run.tour) {
+    run.matches.at(-1).extra=action
+    run.tour.bonus=false
+    surface(run)
+    return
+  }
   run.history.push(action)
   run.turn++
-  if (run.turn === 12) finish(run)
-  else rollEvent(run,action)
+  const index=trainingCups.findIndex(c=>c.turn===run.turn)
+  if (index!==-1) {
+    run.matches ??= [] // Saves from before training tournaments.
+    run.tour={index,round:0,bonus:false}
+  }
+  if (run.turn<12) rollEvent(run,action)
   run.weather = weather(run.seed, run.turn)
   surface(run)
 }
