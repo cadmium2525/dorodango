@@ -121,7 +121,8 @@ test('seeded runs keep all resources in bounds and make every event, skill and r
         choose(run,(turn+seed)%2,true)
       }
       loseTrainingCup(run)
-      for (const n of [...run.stats,run.water,run.dryness,run.cracks]) {
+      for (const n of run.stats) assert.ok(Number.isInteger(n) && n >= 0)
+      for (const n of [run.water,run.dryness,run.cracks]) {
         assert.ok(Number.isInteger(n) && n >= 0 && n <= 100)
       }
       assert.match(run.color,/^#[\da-f]{6}$/)
@@ -140,6 +141,23 @@ test('seeded runs keep all resources in bounds and make every event, skill and r
   assert.equal(stories.size,7)
   assert.deepEqual(earned,new Set(skills.map(skill=>skill.name)))
   assert.equal(variants.size,4)
+})
+
+test('stats keep growing past 100 while water, dryness, cracks and the score stay within 0-100', () => {
+  const run = newRun(4,null,[3,4],3)
+  run.stats = [60,60,99,140,60]
+  const shine = preview(run,4,1)
+  assert.ok(shine.stats[3] > 0)
+  train(run,4,1)
+  assert.equal(run.stats[3],140+shine.stats[3])
+  train(run,3,1)
+  assert.ok(run.stats[2] > 100)
+  run.stats = [400,400,400,400,400]
+  run.cracks = 0
+  assert.deepEqual(evaluate(run),{rank:'SS',score:100})
+  play(run,[1,5,0])
+  assert.ok(run.stats.some(n => n > 100))
+  for (const n of [run.water,run.dryness,run.cracks]) assert.ok(n >= 0 && n <= 100)
 })
 
 test('well-executed balanced training beats poor inputs and grinding a single command over 100 seeds', () => {

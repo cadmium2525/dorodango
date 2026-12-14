@@ -197,13 +197,14 @@ export function preview(run, action, quality=0.7) {
   const factor = (0.65 + clamp(quality,0,1) * 0.5) * (repeated ? 0.65 : 1)
   const stats = amount.map((gain,i) => {
     const scaled = gain > 0 ? Math.round(gain * factor) : gain
-    return clamp(run.stats[i] + scaled + (equipped ? toolBoost[action][i] : 0)) - run.stats[i]
+    return Math.max(0, run.stats[i] + scaled + (equipped ? toolBoost[action][i] : 0)) - run.stats[i]
   })
   return { stats, water:clamp(w+water)-w, dryness:clamp(d+dryness)-d, cracks:clamp(c+cracks)-c, hint }
 }
 
 function apply(run, delta) {
-  run.stats = run.stats.map((v,i) => clamp(v + (delta.stats?.[i] ?? 0)))
+  // The five stats have no ceiling. Water, dryness and cracks stay within 0-100.
+  run.stats = run.stats.map((v,i) => Math.max(0, v + (delta.stats?.[i] ?? 0)))
   for (const key of ['water','dryness','cracks']) run[key] = clamp(run[key] + (delta[key] ?? 0))
   if (delta.skill != null) grant(run, delta.skill)
 }
@@ -331,7 +332,7 @@ export function settleCup(run,seed,match) {
   const {index,round}=t
   const champion=match.win && round===2
   const gain=match.win ? winBoost(t) : 0
-  const delta=run.stats.map(n=>Math.min(gain,100-n))
+  const delta=run.stats.map(()=>gain)
   apply(run,{stats:delta})
   run.matches.push({index,round,win:match.win,reason:match.reason})
   if (match.win && !champion) {

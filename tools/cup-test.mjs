@@ -70,7 +70,7 @@ try{
   const state=await data()
   assert.equal(state.run.matches.length,6)
   assert(state.run.matches.every(m=>m.win))
-  assert.deepEqual(state.run.stats,run.stats.map(v=>Math.min(100,v+3)))
+  assert.deepEqual(state.run.stats,run.stats.map(v=>v+3))
   assert.equal(state.wins+state.losses+state.coins,0)
   await resume()
   await shot('naming')

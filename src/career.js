@@ -53,7 +53,7 @@ const names=[
 const stats=[[10,6,-7,-10,1],[-6,-11,12,10,-5],[3,6,-7,-8,6]]
 export function cpu(level,index=0,round=0,name){
   const mean=level+round*4
-  const attributes=stats[round].map((v,i)=>Math.round(Math.min(100,mean+v+(i===index?2:0))))
+  const attributes=stats[round].map((v,i)=>Math.round(mean+v+(i===index?2:0)))
   const ball={stats:attributes,skills:[],cracks:0,seed:index*230+round*59+mean,name:name||names[index][round],
     color:soils[(index*3+round+1)%soils.length].color,pattern:null}
   if(index>=1)ball.skills.push(skills[[0,1,3][round]].name)

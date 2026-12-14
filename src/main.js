@@ -102,7 +102,7 @@ function help(){
 }
 
 function bars(b,delta=null){
-  return '<div class="stats">'+labels.map((n,i)=>'<div style="--tone:'+colors[i]+'"><span>'+n+'</span><strong>'+b.stats[i]+'</strong><i><u style="width:'+b.stats[i]+'%"></u></i>'+(delta?change(delta[i]):'')+'</div>').join('')+'</div>'
+  return '<div class="stats">'+labels.map((n,i)=>'<div style="--tone:'+colors[i]+'"><span>'+n+'</span><strong>'+b.stats[i]+'</strong><i><u style="width:'+Math.min(100,b.stats[i])+'%"></u></i>'+(delta?change(delta[i]):'')+'</div>').join('')+'</div>'
 }
 const change=n=>'<em class="'+(n<0?'minus':n>0?'plus':'zero')+'">'+plus(n)+'</em>'
 const conditions=(r,p)=>'<div class="conditions">'+[['水分',r.water,p?.water,Droplets],['乾燥',r.dryness,p?.dryness,Sun],['ひび',r.cracks,p?.cracks,Zap]].map(([n,v,d,s])=>'<span>'+icon(s,16)+n+' <b>'+v+'</b>'+(p?change(d):'')+'</span>').join('')+'</div>'
@@ -437,7 +437,7 @@ function growCup(){
   const me={...r,...evaluate(r),name:'育成中の団子'}
   const rival=trainingRival(t)
   const fighter=b=>'<div>'+pebble(b)+'<span>'+nameTag(b)+'</span></div>'
-  const lane=(v,side)=>'<div class="lane '+side+'"><i><u style="width:'+v+'%"></u></i><b>'+v+'</b></div>'
+  const lane=(v,side)=>'<div class="lane '+side+'"><i><u style="width:'+Math.min(100,v)+'%"></u></i><b>'+v+'</b></div>'
   const compare=labels.map((name,i)=>lane(r.stats[i],'blue')+'<span>'+name+'</span>'+lane(rival.stats[i],'red')).join('')
   const launch=()=>fight(me,rival,c.name+' '+rounds[t.round],{training:true})
   page('育成大会',home,'<div class="panel grow-cup">'+

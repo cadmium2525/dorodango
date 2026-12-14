@@ -125,7 +125,7 @@ export function createMud(ball, resolution=256){
   })
   mat.color.multiplyScalar(1-.26*smooth)
   const geo=new THREE.SphereGeometry(1,96,64)
-  const v=geo.attributes.position, p=ball.seed%40, irregular=(1-round*.0099)**2
+  const v=geo.attributes.position, p=ball.seed%40, irregular=Math.max(0,1-round*.0099)**2
   for(let i=0;i<v.count;i++){
     const x=v.getX(i), y=v.getY(i), z=v.getZ(i)
     const r=1+irregular*(Math.sin(5*x+p+y*.8)*Math.cos(y*6.4+z)*Math.sin(7*z+1)*.15+
@@ -147,7 +147,7 @@ function disposeBall(ball){
 
 export function viewer(host,ball) {
   const [,,round]=ball.stats
-  const scale=.76+ball.stats[1]*.0034
+  const scale=.76+Math.min(100,ball.stats[1])*.0034
   let mesh,scene,camera,fallback
   let force=0,rx=-.1,ry=0,dx=0,dy=0,spin=0,dirty=true,drag,raf
   const shadow=document.createElement('div')

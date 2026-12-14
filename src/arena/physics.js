@@ -11,6 +11,11 @@ export const TACTICS = [
 ];
 export const SUPER_AT = 10;
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+// Stats have no upper limit. Size, launch speed, wobble, drag, restitution and
+// the deflection guard saturate at 100, the old maximum. This keeps drag positive,
+// restitution below 1 and the ball inside the ring. Mass, hardness, toughness
+// and attack keep growing.
+const tuned = v => Math.min(v, 100);
 let ready;
 export function prepareArena() {
   return ready ??= RAPIER.init();
@@ -30,14 +35,14 @@ function fighter(ball, index) {
   return {
     index, ball, skill,
     hard: hard + (skill('鋼の外殻') ? 20 : 0),
-    r: 0.50 + weight * 0.0025,
+    r: 0.50 + tuned(weight) * 0.0025,
     mass: 1 + weight * 0.008,
-    round: skill('奇跡の真球') ? 100 : sphere,
-    drag: (0.025 - 0.00021 * gloss) * (skill('鏡面仕上げ') ? 0.48 : 1),
+    round: skill('奇跡の真球') ? Math.max(100, sphere) : sphere,
+    drag: (0.025 - 0.00021 * tuned(gloss)) * (skill('鏡面仕上げ') ? 0.48 : 1),
     // A smooth shell deflects impacts while unrepaired fissures concentrate stress.
     toughness: (0.78 + 0.0044 * tenacity) * (skill('衝撃吸収') ? 1.13 : 1)
       * (0.79 + gloss * 0.0038) * (1 - (ball.cracks || 0) * 0.003),
-    bounce: 0.935 + 0.00056 * gloss,
+    bounce: 0.935 + 0.00056 * tuned(gloss),
     x: 0, z: index === 0 ? START : -START, hp: 100,
     vx: 0, vz: 0, spin: 0, saved: false, stood: false,
     wobble: Math.PI * 2 * randomSeries(ball.seed)(),
@@ -71,7 +76,7 @@ export function plan(seed, opponent) {
 
 function release(p, aim) {
   const angle = aim.angle * Math.PI / 180;
-  const speed = (3.4 + aim.power * 0.025) * (0.89 + p.round * 0.002)
+  const speed = (3.4 + aim.power * 0.025) * (0.89 + tuned(p.round) * 0.002)
     * (p.skill('ロケットスタート') ? 1.11 : 1) * (p.index === 0 ? 1 : -1);
   p.vx = Math.sin(angle) * speed;
   p.vz = -Math.cos(angle) * speed;
@@ -88,7 +93,7 @@ function roll(p, t) {
   const lip = Math.max(0, Math.hypot(p.x, p.z) - 3.7);
   const bank = SLOPE + lip * 3.65 * clamp((p.hp - 45) / 35, 0, 1);
   const bend = p.spin * Math.exp(-t * 0.21)
-    + Math.sin(p.wobble + t * 4.3) * (100 - p.round) * 0.0018;
+    + Math.sin(p.wobble + t * 4.3) * (100 - tuned(p.round)) * 0.0018;
   const ax = -bank * p.x - p.drag * p.vx - bend * p.vz;
   const az = -bank * p.z - p.drag * p.vz + bend * p.vx;
   p.vx += ax * STEP;
@@ -180,7 +185,7 @@ function stance(p, other, speed) {
   if (p.tactic === 2) {
     const rush = clamp((other.power - 75) / 20, 0, 1);
     const soften = Math.max(headOn, rush * 0.65) * clamp((100 - p.power) / 40, 0, 1);
-    return { attack: 0.93, guard: 1.06 - soften * (0.26 + grit * 0.0021) };
+    return { attack: 0.93, guard: 1.06 - soften * (0.26 + tuned(grit) * 0.0021) };
   }
   const ram = headOn * (p.power / 100);
   return { attack: 0.89 + ram * (0.16 + (hard + weight) * 0.0011), guard: 1.12 - 0.13 * headOn };

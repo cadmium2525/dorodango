@@ -78,7 +78,7 @@ test('four CPU cups progress from the park to the world final across save/reload
       const final = round === rounds.length - 1
       const opponent = cpu(cup.level,tier,round)
       opponents.add(opponent.name)
-      assert.ok(opponent.stats.every(v => Number.isInteger(v) && v >= 0 && v <= 100))
+      assert.ok(opponent.stats.every(v => Number.isInteger(v) && v >= 0))
       assert.ok(opponent.skills.every(name => skills.some(skill => skill.name === name)))
       assert.equal(opponent.score,evaluate(opponent).score)
       const report = compete(state,win)

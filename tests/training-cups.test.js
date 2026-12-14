@@ -51,7 +51,7 @@ test('both brackets give one bonus command between rounds, leaving all 12 recipe
       const result=settleCup(run,seed,win)
       assert.equal(result.champion,round===2)
       assert.equal(result.gain,gain)
-      assert.deepEqual(run.stats,before.stats.map(n=>Math.min(n+gain,100)))
+      assert.deepEqual(run.stats,before.stats.map(n=>n+gain))
       assert.equal(cupSeed(run),null)
       const saved=reload(run)
       settleCup(run,seed,win)
@@ -97,7 +97,7 @@ test('a loss ends only the current cup and skipping a bonus leaves no command in
   assert.equal(ball.wins+ball.losses,0)
 })
 
-test('the last title grants capped gains and completion skills without advancing an exhibition cup',()=>{
+test('the last title grants full gains past 100 and completion skills without advancing an exhibition cup',()=>{
   const run=advance(newRun(0,null,[],42),6)
   settleCup(run,cupSeed(run),loss)
   advance(run,12)
@@ -109,10 +109,10 @@ test('the last title grants capped gains and completion skills without advancing
     skipBonus(run)
   }
   run.skills=[]
-  run.stats=[77,98,99,100,42]
-  assert.deepEqual(settleCup(run,cupSeed(run),win).delta,[3,2,1,0,3])
+  run.stats=[77,98,99,130,42]
+  assert.deepEqual(settleCup(run,cupSeed(run),win).delta,[3,3,3,3,3])
   const ball=complete(s,'二冠への道')
-  assert.deepEqual(ball.stats,[80,100,100,100,45])
+  assert.deepEqual(ball.stats,[80,101,102,133,45])
   assert.ok(ball.skills.includes('鋼の外殻'))
   assert.deepEqual(s.series,current)
   assert.equal(s.wins+s.losses+s.record.length,0)

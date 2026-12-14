@@ -152,6 +152,29 @@ function checkPace({ times, result }) {
   }
 }
 
+test('stats past 100 keep strengthening the ball without breaking the collision model', () => {
+  const at = n => ({ seed: 7, skills: [], stats: Array(5).fill(n) });
+  const [base, huge] = [at(100), at(300)].map(ball => lineup(ball, cpu)[0]);
+  // Shape and surface coefficients saturate: drag stays positive, restitution below 1.
+  for (const key of ['r', 'drag', 'bounce']) assert.equal(huge[key], base[key]);
+  assert.ok(huge.drag > 0 && huge.bounce < 1);
+  // Strength keeps growing beyond the old maximum.
+  for (const key of ['hard', 'mass', 'toughness', 'round']) assert.ok(huge[key] > base[key], key);
+  assert.equal(lineup({ ...at(100), stats: [55, 55, 180, 55, 55], skills: ['奇跡の真球'] }, cpu)[0].round, 180);
+  assert.deepEqual(preview(huge, straight), preview(base, straight));
+  // A guard for every tactic stays positive, and the stronger ball still wins.
+  const rand = randomSeries(4242);
+  for (let i = 0; i < 18; ++i) {
+    const tactic = i % 3;
+    const big = { seed: 11 + i, skills: ['鏡面仕上げ', '奇跡の真球'], stats: Array.from({ length: 5 }, () => Math.floor(rand() * 220 + 100)) };
+    const match = fight({ ...preset(tactic, i % 2 ? 1 : -1) }, rand() * 999999, big, i % 2 ? at(400) : cpu);
+    checkPace(match);
+    assert.ok(match.impacts.flat().every(Number.isFinite));
+  }
+  const strong = [0, 1, 2].map(t => fight(preset(t, 1), 9001 + t, at(250), cpu).result);
+  assert.ok(strong.filter(r => r.win).length >= 2);
+});
+
 test('crossing orbits recover and touching balls separate before the verdict', () => {
   // Previously missed for 21 s straight, missed for 19.75 s after a hit,
   // and rolled together without separating for the last 7 s, respectively.
